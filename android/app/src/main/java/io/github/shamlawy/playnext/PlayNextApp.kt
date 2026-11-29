@@ -14,6 +14,7 @@ import io.github.shamlawy.playnext.net.Net
 import io.github.shamlawy.playnext.report.Reporter
 import io.github.shamlawy.playnext.ui.Fonts
 import io.github.shamlawy.playnext.update.Updater
+import io.github.shamlawy.playnext.widget.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,6 +52,9 @@ class PlayNextApp : Application(), SingletonImageLoader.Factory {
                 Reporter.ranOnce()
             }
             Updater.schedule(app)
+            // the home-screen widgets follow your games (a new copy, a change, the day's rebuild) and the day's flip
+            runCatching { Widgets.watch(app) }
+            scope.launch { runCatching { Widgets.arm(app) } }
         }
     }
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A widget's ground (--void) with the launcher's own corner, so the drawn face is clipped like every other widget. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#04060E" />
+    <corners android:radius="@android:dimen/system_app_widget_background_radius" />
+</shape>
