@@ -144,7 +144,8 @@ jobs:
       - name: "Changed screenshots in the log (base64, PNGB64 markers)"
         if: failure()
         run: |
-          for f in app/src/test/screenshots/*_actual.png; do
+          # verify writes the new shot as build/outputs/roborazzi/<name>_actual.png (with its _compare.png)
+          for f in app/build/outputs/roborazzi/*_actual.png app/src/test/screenshots/*_actual.png; do
             [ -f "$f" ] || continue
             [ "$(stat -c %s "$f")" -lt 3000000 ] || { echo "PNGB64-SKIP $(basename "$f") (too big)"; continue; }
             echo "PNGB64-BEGIN $(basename "$f")"
