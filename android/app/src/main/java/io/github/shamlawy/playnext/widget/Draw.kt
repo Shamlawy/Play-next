@@ -75,7 +75,8 @@ class Draw(private val ctx: Context, val w: Int, val h: Int) {
 
     /** Countdown: the next release's picture dimmed, the days big, its name and the line on the strap. */
     suspend fun count(f: Faces.Count) {
-        ground(f.g, Pic.backdrop(f.g) ?: Pic.cover(f.g), w, h)
+        // no initials behind a countdown: the big number is the face's one big thing
+        ground(f.g, Pic.backdrop(f.g) ?: Pic.cover(f.g), w, h, initials = false)
         c.drawColor(argb(Web.VOID, .45f))
         veil(.35f, .95f)
         val pad = dp(14f)
@@ -173,9 +174,9 @@ class Draw(private val ctx: Context, val w: Int, val h: Int) {
     }
 
     /** A picture filling its box (`object-fit: cover`), or the drawn cover a game without one gets. */
-    private suspend fun ground(g: Game, pic: Pic, bw: Int, bh: Int, x: Float = 0f, y: Float = 0f) {
+    private suspend fun ground(g: Game, pic: Pic, bw: Int, bh: Int, x: Float = 0f, y: Float = 0f, initials: Boolean = true) {
         val b = (pic as? Pic.Url)?.let { load(it.url, bw, bh) }
-        if (b == null) return drawn(g, RectF(x, y, x + bw, y + bh))
+        if (b == null) return drawn(g, RectF(x, y, x + bw, y + bh), initials)
         val s = max(bw / b.width.toFloat(), bh / b.height.toFloat())
         val sw = bw / s
         val sh = bh / s
@@ -184,10 +185,11 @@ class Draw(private val ctx: Context, val w: Int, val h: Int) {
     }
 
     /** The drawn cover (`placeholder`): the game's colour into the dark, two bands and its initials. */
-    private fun drawn(g: Game, r: RectF) {
+    private fun drawn(g: Game, r: RectF, initials: Boolean = true) {
         p.shader = LinearGradient(r.left, r.top, r.right, r.bottom, g.colour.toInt(), mix(g.colour, Web.QK_DEEP, .25f), Shader.TileMode.CLAMP)
         c.drawRect(r, p)
         p.shader = null
+        if (!initials) return
         val ini = g.title.split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase(Locale.ROOT)
         val t = text(ini, Font.Bold, min(r.width(), r.height()) * .34f, Web.ICE, r.width().toInt(), 1, alpha = .9f, centre = true)
         // full-bleed behind a face's words: the initials sit high, clear of the name and the strap
