@@ -115,8 +115,11 @@ class Draw(private val ctx: Context, val w: Int, val h: Int) {
         val small = if (s.small.isNotEmpty()) text(s.small, Font.Regular, sp(11f), Web.MUTE, tw, 2) else null
         val lines = max(1, ((room - (small?.height?.plus(dp(4f)) ?: 0f)) / (sp(15f) * 1.3f)).toInt()).coerceAtMost(5)
         val say = text(sb, Font.Semi, sp(15f), Web.ICE, tw, lines)
-        draw(say, tx, ty)
-        small?.let { draw(it, tx, ty + say.height + dp(4f)) }
+        // wide, his words sit level with his face
+        val block = say.height + (small?.height?.plus(dp(4f)) ?: 0f)
+        val y = if (wide) max(pad, (h - block) / 2) else ty
+        draw(say, tx, y)
+        small?.let { draw(it, tx, y + say.height + dp(4f)) }
     }
 
     /** Top 3: On deck's three covers side by side, each with its spot on a slanted strap and its name under it. */
@@ -187,7 +190,9 @@ class Draw(private val ctx: Context, val w: Int, val h: Int) {
         p.shader = null
         val ini = g.title.split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }.uppercase(Locale.ROOT)
         val t = text(ini, Font.Bold, min(r.width(), r.height()) * .34f, Web.ICE, r.width().toInt(), 1, alpha = .9f, centre = true)
-        draw(t, r.left, r.top + (r.height() - t.height) / 2)
+        // full-bleed behind a face's words: the initials sit high, clear of the name and the strap
+        val full = r.width() >= w - 1 && r.height() >= h - 1
+        draw(t, r.left, r.top + (if (full) r.height() * .3f - t.height / 2 else (r.height() - t.height) / 2))
     }
 
     /** Dark up from the foot behind the words ([from] to [to] of the height, to [a] black). */

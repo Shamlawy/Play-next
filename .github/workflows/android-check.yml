@@ -138,6 +138,7 @@ jobs:
             android/app/src/test/screenshots/*_compare.png
             android/app/src/test/screenshots/*_actual.png
           if-no-files-found: ignore
+          retention-days: 7
       # a cloud chat can read job logs but not download artifacts (their storage host isn't reachable) and has no Android
       # SDK when dl.google.com is blocked: each changed shot goes into the log as base64, between markers, so the chat
       # can Read it and, when the change is meant, adopt it as the new baseline
@@ -153,7 +154,6 @@ jobs:
             echo
             echo "PNGB64-END"
           done
-          retention-days: 7
       - name: "16 KB pages: no native code in the APK, or it is 16 KB aligned"
         run: |
           set -euo pipefail
