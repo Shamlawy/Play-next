@@ -8,4 +8,13 @@
     <string name="sc_next">What should I play?</string>
     <string name="sc_next_short">Play next</string>
     <string name="sc_queue">Queue</string>
+    <!-- The four home-screen widgets (Phase 3 piece 8), their names and lines in the widget picker. -->
+    <string name="w_next">Play next</string>
+    <string name="w_next_d">Your next game: its picture and where it stands</string>
+    <string name="w_count">Countdown</string>
+    <string name="w_count_d">Days to your next release</string>
+    <string name="w_nexi">Nexi</string>
+    <string name="w_nexi_d">Nexi\'s pick for you, in his voice</string>
+    <string name="w_top">Top 3</string>
+    <string name="w_top_d">On deck\'s three, each a tap from its page</string>
 </resources>

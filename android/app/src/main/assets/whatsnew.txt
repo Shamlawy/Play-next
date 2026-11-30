@@ -323,3 +323,9 @@ go=reel
 at=
 say=Play next now opens like the web app: a glowing pixel waits for your tap, then the 15-second reel plays on the beat with your own games on its cards.
 tryIt=Swipe Play next away from your recent apps and open it again: tap the glowing pixel and watch your covers turn into the game you play next. With Sounds on it has its music. A tap or Skip ends it, and Settings › Opening reel turns it off.
+
+v=54
+go=top
+at=
+say=Play next has home-screen widgets now: your next game, a release countdown, Nexi's pick and your top 3, right on your Fold's home screen.
+tryIt=Hold an empty spot on your home screen, tap Widgets and find Play next ·new. Add Play next and Countdown (2x2) and Top 3 (4x2). Each tap opens that game's page; Top 3's covers open their own games. They update by themselves when your backup changes and at midnight.
