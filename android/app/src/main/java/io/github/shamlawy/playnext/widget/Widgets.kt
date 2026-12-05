@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.util.SizeF
@@ -248,6 +249,7 @@ object Widgets {
     fun arm(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx) ?: return
         val any = Kind.entries.any { k -> runCatching { mgr.getAppWidgetIds(ComponentName(ctx, cls(k))).isNotEmpty() }.getOrDefault(false) }
+        clock(ctx, any)
         val wm = runCatching { WorkManager.getInstance(ctx) }.getOrNull() ?: return
         if (!any) {
             wm.cancelUniqueWork(WORK)
@@ -259,6 +261,17 @@ object Widgets {
     }
 
     private const val WORK = "widgets-day"
+
+    /**
+     * The clock receiver listens only while a widget is placed: on, a time-zone change (an emulator sets one right after
+     * boot, a phone on a flight) would start the whole app with nothing to draw (Android speed's cold start found it).
+     */
+    private fun clock(ctx: Context, on: Boolean) = runCatching {
+        val pm = ctx.packageManager
+        val c = ComponentName(ctx, WidgetClockReceiver::class.java)
+        val want = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        if (pm.getComponentEnabledSetting(c) != want) pm.setComponentEnabledSetting(c, want, PackageManager.DONT_KILL_APP)
+    }
 
     // ---- the widget picker's pictures (Android 15+: your own games, once a day) ----
 

@@ -119,9 +119,11 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_top" />
         </receiver>
-        <!-- The clock or the zone set by hand (or a flight): the widgets' "Out in N days" moves at once. -->
+        <!-- The clock or the zone set by hand (or a flight): the widgets' "Out in N days" moves at once. Off until a
+             widget is placed (Widgets.arm turns it on and off), so a zone change never starts the app for nothing. -->
         <receiver
             android:name=".widget.WidgetClockReceiver"
+            android:enabled="false"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />

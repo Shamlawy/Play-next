@@ -30,6 +30,10 @@ basics (sonnet). Neither found anything high.
 9. **B5 low** The price pass bumped `PriceTags.v` per 5-game batch, redrawing every price row up to 12 times: once per 3
    batches and at the end.
 
+10. **Found by Android speed on the PR** The widgets' clock receiver (android-v54) listened even with no widget placed,
+    so a time-zone change (an emulator sets one right after boot) started the app; the cold-start benchmark found the
+    app already running. It is off in the manifest now and `Widgets.arm` turns it on only while a widget is placed.
+
 ## Left (for a later fix chat)
 
 - B1: small touch targets (the dice 40dp, the donut's Plan 34dp, the ticket button ~40dp, the stack dots, the year
