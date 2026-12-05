@@ -135,20 +135,22 @@ class GuideTest {
         assertTrue("v52 opens the Queue (its prices)", Guide.shows(entry(52)))
         assertTrue("v53 plays the opening reel", Guide.shows(entry(53)))
         assertTrue("v54 opens Home (the widgets)", Guide.shows(entry(54)))
+        assertTrue("v55 opens Home (Phase 3's check)", Guide.shows(entry(55)))
         assertFalse("a typo is no place", Guide.known("game:abuot"))
         assertTrue(Guide.line(entry(43)).startsWith("Let's try v43: In Games › Queue, double tap a card to turn it"))
     }
 
     @Test fun showMeOpensTheQueueWithACardTurnedAndTheBarThenNext() {
+        Tried.mark(54, "ok")
         Tried.mark(53, "ok")
         Tried.mark(52, "ok")
         Tried.mark(51, "ok")
         Tried.mark(50, "ok")
-        Tried.mark(49, "ok") // tried already; v54 isn't, so Next after v43 is v54 (the only one of the last five left)
+        Tried.mark(49, "ok") // tried already; v55 isn't, so Next after v43 is v55 (the only one of the last five left)
         show(Nav("games", listOf("news:0")))
         rule.onNodeWithText("What's new").assertExists()
-        // v53, v52, v51, v50 and v49 are marked tried (their cards show the answer, no Show me) and v44's place is What's new itself, so
-        // v54's is the first, v48's the second, v47's the third, v46's the fourth, v45's the fifth and v43's the sixth
+        // v54, v53, v52, v51, v50 and v49 are marked tried (their cards show the answer, no Show me) and v44's place is What's new itself, so
+        // v55's is the first, v48's the second, v47's the third, v46's the fourth, v45's the fifth and v43's the sixth
         rule.onAllNodesWithText("Show me")[5].performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(600)
         assertEquals("What's new closed", emptyList<String>(), nav.stack)
@@ -166,24 +168,24 @@ class GuideTest {
         rule.mainClock.advanceTimeBy(400)
         assertEquals("ok", Tried.all()[43])
         assertTrue(has("Marked as working"))
-        rule.onNodeWithText("Next: v54").performClick()
+        rule.onNodeWithText("Next: v55").performClick()
         rule.mainClock.advanceTimeBy(600)
-        assertEquals("v54 opens Home (the widgets live on the phone's own home screen)", "home", nav.tab)
+        assertEquals("v55 opens Home", "home", nav.tab)
         assertEquals(emptyList<String>(), nav.stack)
-        assertTrue(has("Try it · v54"))
+        assertTrue(has("Try it · v55"))
 
         rule.onNodeWithText("Hide").performClick()
         rule.mainClock.advanceTimeBy(400)
         assertFalse("folded into its pill", has("It works"))
-        rule.onNodeWithText("Try it · v54").performClick()
+        rule.onNodeWithText("Try it · v55").performClick()
         rule.mainClock.advanceTimeBy(400)
         assertTrue(has("It works"))
     }
 
     @Test fun somethingsOffGoesToClaudeInYourWords() {
         show(Nav("games", listOf("news:0")))
-        // v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v43, then v42
-        rule.onAllNodesWithText("Show me")[11].performScrollTo().performClick()
+        // v55, v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v43, then v42
+        rule.onAllNodesWithText("Show me")[12].performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(600)
         assertTrue(has("Try it · v42"))
         rule.onNodeWithText("Something's off").performClick()

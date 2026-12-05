@@ -181,7 +181,8 @@ private fun HomeGroups(lib: Library) {
         // what this card last sent: your copy is rebuilt off Main, so a quick second tap would start from the old list
         // and undo the first; the chips show (and each tap starts from) what was sent until the copy has caught up
         var sent by remember { mutableStateOf<List<String>?>(null) }
-        LaunchedEffect(stored) { if (stored == sent) sent = null }
+        // any newer copy ends it: ours, or one that came from elsewhere (a failed write must not hold the chips)
+        LaunchedEffect(stored) { sent = null }
         val off = sent ?: stored
         val offSet = remember(off) { off.toSet() }
         Toggles(HOME_TILES, offSet) { k ->

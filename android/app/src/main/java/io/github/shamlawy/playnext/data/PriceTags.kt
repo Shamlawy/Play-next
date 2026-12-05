@@ -148,25 +148,35 @@ object PriceTags {
     suspend fun refresh(lib: Library, rk: Rank, cc: String, dir: File?, now: () -> Long): Unit = withContext(Dispatchers.Default) {
         if (!Prices.on(lib) || !running.compareAndSet(false, true)) return@withContext
         var got = false
+        var fresh = 0 // batches taken since the cards were last told (a bump every 3, so rows redraw less often)
+        val mid = ArrayList<String>() // this batch's asked stamps: a pass cancelled mid-call gives them back
         try {
             if (load(dir)) v++
             if (now() - failedAt < 600_000L) return@withContext
             repeat(2) {
                 val due = lib.games.asSequence().mapNotNull { g -> ask(lib, rk, g, now())?.let { g to it } }.take(MOST).toList()
                 for (c in due.chunked(BATCH)) {
-                    for ((g, item) in c) for (s in listOf("ps", "ns")) if (Backup.str(item[s]) != "-") asked[g.id + ":" + s] = now()
+                    mid.clear()
+                    for ((g, item) in c) for (s in listOf("ps", "ns")) if (Backup.str(item[s]) != "-") {
+                        asked[g.id + ":" + s] = now()
+                        mid += g.id + ":" + s
+                    }
                     val res = Prices.askMany(lib, cc, c.map { it.second }, now)
                     for ((g, _) in c) Prices.take(lib, g, res, now())
+                    mid.clear()
                     got = true
-                    v++
+                    if (++fresh >= 3) { v++; fresh = 0 }
                     delay(300)
                 }
             }
         } catch (e: CancellationException) {
+            // a newer copy restarted the pass while a call was out: its answers were never taken, so ask those again
+            for (k in mid) asked.remove(k)
             throw e
         } catch (e: Exception) {
             failedAt = now()
         } finally {
+            if (fresh > 0) v++
             if (got) save(dir)
             running.set(false)
         }

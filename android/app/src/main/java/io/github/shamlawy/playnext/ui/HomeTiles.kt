@@ -105,6 +105,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -839,16 +840,19 @@ private fun Countdown(date: String, modifier: Modifier) {
     val zone = remember { java.time.ZoneId.systemDefault() }
     var parts by remember(date) { mutableStateOf(Home.countdown(date, now(), zone)) }
     val life = LocalLifecycleOwner.current.lifecycle
+    var seen by remember { mutableStateOf(false) }
+    // ticks only while it shows: off the screen or under a game page it sleeps (no wake-ups), and catches up on return
     LaunchedEffect(date, life) {
         life.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                val t = now()
-                if (!covered()) parts = Home.countdown(date, t, zone)
-                delay(1000 - t % 1000)
+            snapshotFlow { seen && !covered() }.collectLatest { on ->
+                while (on) {
+                    val t = now()
+                    parts = Home.countdown(date, t, zone)
+                    delay(1000 - t % 1000)
+                }
             }
         }
     }
-    var seen by remember { mutableStateOf(false) }
     val p = parts
     Row(
         modifier

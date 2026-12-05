@@ -200,6 +200,7 @@ fun BoxScope.OpeningReel(games: Games.State, prefs: Prefs, calm: Boolean) {
     val scope = rememberCoroutineScope()
     val face = remember { runCatching { ResourcesCompat.getFont(ctx, R.font.poppins_700) }.getOrNull() ?: Typeface.DEFAULT_BOLD }
     var playing by remember { mutableStateOf(false) }
+    var playedAt by remember { mutableStateOf(0L) } // the tap that started it: a double tap's second lift doesn't end it
     var leaving by remember { mutableStateOf(false) }
     var t by remember { mutableFloatStateOf(0f) }
     var art by remember { mutableStateOf<ReelDraw.Art?>(null) }
@@ -241,6 +242,7 @@ fun BoxScope.OpeningReel(games: Games.State, prefs: Prefs, calm: Boolean) {
         if (starting) want = true
         else if (!playing && !leaving) {
             playing = true
+            playedAt = android.os.SystemClock.uptimeMillis()
             Crumbs.tap("opening reel", "reel")
             // the covers ready at the tap play; the loader stops, so nothing loads under the reel
             art = covers.art()
@@ -286,7 +288,7 @@ fun BoxScope.OpeningReel(games: Games.State, prefs: Prefs, calm: Boolean) {
                     awaitFirstDown().consume()
                     val up = waitForUpOrCancellation()
                     up?.consume()
-                    if (up != null) { if (playing) leaveNow() else playNow() }
+                    if (up != null) { if (!playing) playNow() else if (up.uptimeMillis - playedAt >= 300) leaveNow() }
                 }
             }
             .drawBehind { drawIntoCanvas { ReelDraw.frame(it.nativeCanvas, t, size.width, size.height, face, art) } }
