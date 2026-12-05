@@ -133,7 +133,6 @@ private const val OPEN = 950f
 private const val BREAK = 1550f
 /** The crack shows this long before the shards (ms), and the shards' whole flight (the overlay goes after it). */
 private const val CRACKED = 110
-private const val FLIGHT = 850f
 
 private val CSS_EASE = CubicBezierEasing(.25f, .1f, .25f, 1f) // `ease`
 private val EASE_OUT = CubicBezierEasing(0f, 0f, .58f, 1f) // `ease-out`
@@ -235,7 +234,9 @@ fun PickReveal(calm: Boolean, open: (String) -> Unit) {
                     t.snapTo(BREAK)
                     phase = 2
                     Sounds.play(Sfx.Shatter)
-                    fly.animateTo(FLIGHT, tween(FLIGHT.toInt(), easing = LinearEasing))
+                    // done as the last shard has gone (not a fixed 850 ms): an empty layer would eat taps meanwhile
+                    val end = shards.second.maxOf { it.ms }
+                    fly.animateTo(end, tween(end.toInt(), easing = LinearEasing))
                     Reveal.done(r)
                 }
             }
@@ -288,14 +289,17 @@ private fun RevealScene(
     val c = r.colour
     val title = g.title
     val scene = rememberGraphicsLayer()
+    val born = remember { android.os.SystemClock.uptimeMillis() }
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             // the whole screen is its to touch: every finger breaks it, and none reaches the tab, its swipes or the rail
             .pointerInput(Unit) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false).consume()
-                    tap()
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    // the dice's double tap: its second finger lands as the reveal starts, and would skip it unseen
+                    if (down.uptimeMillis - born >= 250) tap()
                     do {
                         val e = awaitPointerEvent()
                         e.changes.forEach { it.consume() }

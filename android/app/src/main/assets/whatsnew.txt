@@ -329,3 +329,9 @@ go=top
 at=
 say=Play next has home-screen widgets now: your next game, a release countdown, Nexi's pick and your top 3, right on your Fold's home screen.
 tryIt=Hold an empty spot on your home screen, tap Widgets and find Play next ·new. Add Play next and Countdown (2x2) and Top 3 (4x2). Each tap opens that game's page; Top 3's covers open their own games. They update by themselves when your backup changes and at midnight.
+
+v=55
+go=top
+at=
+say=Phase 3's check is done: widgets now fit every shape on your Fold, a double tap no longer skips Pick for me's reveal, and Queue prices no longer go missing.
+tryIt=Resize the Play next widget wide, then tall, and fold and unfold: its words should never be cut. Double tap Home's dice: the reveal still plays. Open the Queue right after opening the app: every price shows.

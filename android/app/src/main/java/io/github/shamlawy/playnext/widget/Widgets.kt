@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.util.SizeF
@@ -89,8 +90,9 @@ object Widgets {
         val done = r.goAsync()
         scope.launch {
             try {
-                refresh(ctx.applicationContext, force = true, only = ids)
                 arm(ctx.applicationContext)
+                // a receiver has 10 s: whatever isn't drawn by then keeps its face until the next redraw
+                withTimeoutOrNull(8_000) { refresh(ctx.applicationContext, force = true, only = ids, wait = 3_000) }
             } finally {
                 done.finish()
             }
@@ -98,24 +100,27 @@ object Widgets {
     }
 
     /** Draw and send the placed widgets ([only] those ids when given). */
-    suspend fun refresh(ctx: Context, force: Boolean, only: IntArray? = null) {
+    suspend fun refresh(ctx: Context, force: Boolean, only: IntArray? = null, wait: Long = 7_000) {
         val mgr = AppWidgetManager.getInstance(ctx) ?: return
         val placed = Kind.entries.associateWith { k -> runCatching { mgr.getAppWidgetIds(ComponentName(ctx, cls(k))) }.getOrNull() ?: IntArray(0) }
         if (placed.values.all { it.isEmpty() }) return
         // the copy opens in a moment at start; a widget never waits on the network
-        val st = withTimeoutOrNull(7_000) {
+        val st = withTimeoutOrNull(wait) {
             Games.state.first { it is Games.State.Ready || it is Games.State.NoCode || (it is Games.State.Fetching && !it.checking) }
         } ?: Games.state.value
         val now = System.currentTimeMillis()
         val zone = ZoneId.systemDefault()
         val ready = st as? Games.State.Ready
+        // a copy that hasn't opened yet (a key hiccup at a cold start) never swaps a widget's games for "set up": only
+        // no restore code, or a widget being placed or resized, draws the setup face
+        if (ready == null && st !is Games.State.NoCode && only == null) return
         val day = JsDate.todayLocal(now, zone)
         if (!force && ready != null && ready.lib === drawnFrom && day == drawnDay) return
         val faces = ready?.let { faces(it, now, zone) }
         lock.withLock {
             for ((k, ids) in placed) for (id in ids) {
                 if (only != null && id !in only) continue
-                runCatching { mgr.updateAppWidget(id, views(ctx, k, id, faces, size(ctx, mgr.getAppWidgetOptions(id), k))) }
+                runCatching { mgr.updateAppWidget(id, shaped(ctx, k, id, faces, mgr.getAppWidgetOptions(id))) }
             }
             if (ready != null) {
                 drawnFrom = ready.lib
@@ -131,17 +136,37 @@ object Widgets {
         return Faces(q, Nexi(lib, q.rk, now, zone), now, zone)
     }
 
-    /** The widget's size in pixels: the biggest the launcher lists (portrait and landscape), capped for memory. */
-    private fun size(ctx: Context, o: Bundle?, k: Kind): Pair<Int, Int> {
+    /**
+     * One face per shape the launcher shows the widget at (portrait and landscape, folded and unfolded), so a face drawn
+     * for one shape is never cropped into another; the faces share the ~2 MP budget. One listed shape: a plain face.
+     */
+    private suspend fun shaped(ctx: Context, k: Kind, id: Int, f: Faces?, o: Bundle?): RemoteViews {
+        val sizes = shapes(o?.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java).orEmpty())
+        if (sizes.size < 2) return views(ctx, k, id, f, size(ctx, o, k, sizes.firstOrNull(), CAP))
+        val each = CAP / sizes.size
+        return RemoteViews(sizes.associateWith { sz -> views(ctx, k, id, f, size(ctx, o, k, sz, each)) })
+    }
+
+    private const val CAP = 2_000_000f
+
+    /** The listed shapes, near-equal ones (within 8 dp) kept once, at most 4 (the biggest). */
+    internal fun shapes(all: List<SizeF>): List<SizeF> {
+        val out = ArrayList<SizeF>()
+        for (s in all.sortedByDescending { it.width * it.height }) {
+            if (out.size == 4) break
+            if (out.none { kotlin.math.abs(it.width - s.width) < 8f && kotlin.math.abs(it.height - s.height) < 8f }) out += s
+        }
+        return out
+    }
+
+    /** A face's size in pixels: [sz] when the launcher listed it, else its max size, capped at [cap] pixels for memory. */
+    private fun size(ctx: Context, o: Bundle?, k: Kind, sz: SizeF?, cap: Float): Pair<Int, Int> {
         val d = ctx.resources.displayMetrics.density
-        val sizes = o?.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java).orEmpty()
-        val best = sizes.maxByOrNull { it.width * it.height }
-        val wd = best?.width ?: o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)?.toFloat()?.takeIf { it > 0 } ?: if (k == Kind.Top) 320f else 160f
-        val hd = best?.height ?: o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)?.toFloat()?.takeIf { it > 0 } ?: 160f
+        val wd = sz?.width ?: o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)?.toFloat()?.takeIf { it > 0 } ?: if (k == Kind.Top) 320f else 160f
+        val hd = sz?.height ?: o?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)?.toFloat()?.takeIf { it > 0 } ?: 160f
         var w = max(60f, wd) * d
         var h = max(60f, hd) * d
-        // a RemoteViews bitmap counts against the launcher's memory: at most ~2 MP a face
-        val cap = 2_000_000f
+        // a RemoteViews bitmap counts against the launcher's memory
         if (w * h > cap) {
             val s = Math.sqrt((cap / (w * h)).toDouble()).toFloat()
             w *= s
@@ -224,6 +249,7 @@ object Widgets {
     fun arm(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx) ?: return
         val any = Kind.entries.any { k -> runCatching { mgr.getAppWidgetIds(ComponentName(ctx, cls(k))).isNotEmpty() }.getOrDefault(false) }
+        clock(ctx, any)
         val wm = runCatching { WorkManager.getInstance(ctx) }.getOrNull() ?: return
         if (!any) {
             wm.cancelUniqueWork(WORK)
@@ -235,6 +261,17 @@ object Widgets {
     }
 
     private const val WORK = "widgets-day"
+
+    /**
+     * The clock receiver listens only while a widget is placed: on, a time-zone change (an emulator sets one right after
+     * boot, a phone on a flight) would start the whole app with nothing to draw (Android speed's cold start found it).
+     */
+    private fun clock(ctx: Context, on: Boolean) = runCatching {
+        val pm = ctx.packageManager
+        val c = ComponentName(ctx, WidgetClockReceiver::class.java)
+        val want = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        if (pm.getComponentEnabledSetting(c) != want) pm.setComponentEnabledSetting(c, want, PackageManager.DONT_KILL_APP)
+    }
 
     // ---- the widget picker's pictures (Android 15+: your own games, once a day) ----
 

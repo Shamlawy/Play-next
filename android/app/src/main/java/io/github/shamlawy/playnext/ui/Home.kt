@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,6 +95,7 @@ import io.github.shamlawy.playnext.kit.Sounds
 import io.github.shamlawy.playnext.report.Crumbs
 import io.github.shamlawy.playnext.Store
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -303,12 +305,15 @@ private fun TopPills(h: Home, top: List<Game>, stacked: Boolean) {
 private fun HomeFace(modifier: Modifier) {
     val volt = LocalLook.current.volt
     val calm = LocalCalm.current
+    val covered = LocalCovered.current
     val blink = remember { Animatable(1f) }
     LaunchedEffect(calm) {
         blink.snapTo(1f)
         if (calm) return@LaunchedEffect
         while (true) {
             delay(4600)
+            // under a game page he waits for it to go, asking for no frames meanwhile
+            snapshotFlow { covered() }.first { !it }
             blink.animateTo(.1f, tween(150, easing = LinearEasing))
             blink.animateTo(1f, tween(250, easing = LinearEasing))
         }
