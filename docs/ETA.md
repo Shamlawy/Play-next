@@ -80,3 +80,4 @@ took ÷ said, so under 1 means faster than promised. The first message of each c
 | E75 | 2026-11-23 11:33 AM | other | 1.5 h | 1 min | 0.01 | I'll add ▢ prices (▢ when a game isn't on ▢) to closed and open cards, plus a sort for discounts, then ship it and send you a scree | <!-- at=2026-11-23T07:33:21.232Z -->
 | E76 | 2026-11-23 1:20 PM | other | 15 min | 1 min | 0.07 | install ▢, record shots, push. | <!-- at=2026-11-23T09:20:58.932Z -->
 | E77 | 2026-11-28 3:21 PM | video | 45 min | 6 min | 0.13 | install the Android ▢, run the build/screenshot/lint checks, open the PR, wait for CI, merge android-v53. | <!-- at=2026-11-28T11:21:08.745Z -->
+| E78 | 2026-12-05 4:34 PM | research | 1.5 h | open |  | 2 review helpers check Phase 3, then I fix what they find and release it to your phone as android-v55. I'll end with the "▢ Phase 3" s | <!-- at=2026-12-05T12:34:33.644Z bg=1 -->
