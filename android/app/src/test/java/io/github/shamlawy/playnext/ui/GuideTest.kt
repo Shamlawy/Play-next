@@ -204,9 +204,9 @@ class GuideTest {
     }
 
     @Test fun settingsCountsWhatsLeftToTry() {
-        assertEquals("the last five releases, less the guide's own", listOf(54, 53, 52, 51, 50), Tried.left(News.all!!).map(WhatsNew.Entry::v))
-        Tried.mark(50, "ok")
-        assertEquals(listOf(54, 53, 52, 51), Tried.left(News.all!!).map { it.v })
+        assertEquals("the last five releases, less the guide's own", listOf(55, 54, 53, 52, 51), Tried.left(News.all!!).map(WhatsNew.Entry::v))
+        Tried.mark(51, "ok")
+        assertEquals(listOf(55, 54, 53, 52), Tried.left(News.all!!).map { it.v })
     }
 
     companion object {
