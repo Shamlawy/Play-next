@@ -104,3 +104,7 @@ The usage counts weren't read for this draft, so there are no "never tapped" hin
 5. **Add's Classic look.** The web lets Add be the New look (picture cards, the player-card preview) or Classic (a
    plain list and a form). Bring over New only, the way On deck's Classic was left out on Nov 2 (suggested), or both
    with the switch?
+
+## Answered (Dec 15, the owner: "Yes, all suggested")
+1c (camera: sure opens the preview, unsure shows three matches) · 2b (new games fill by themselves, plus a weekly pass over every game still missing a picture; the button stays) · 3a (as the web: picked-for-you card on top, keyboard down) · 4a (drop a link anywhere) · 5 New only (Classic stays on the web).
+
