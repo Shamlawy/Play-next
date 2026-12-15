@@ -131,10 +131,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     } else if (cmd === "match") {
       process.stdout.write(JSON.stringify(relevant(items, { file: opt.file || "", names: list(opt.names), cmd: opt.cmd || "" })));
     } else if (cmd === "brief") {
-      /* an anchor still exists when it's a file, or a word anywhere in the code */
+      /* an anchor still exists when it's a file (whole path from the root, or a path's end: `ui/Queue.kt` is
+         android/app/src/main/java/…/ui/Queue.kt, as relevant() matches it), or a word anywhere in the code. Dec 15: the
+         Android sources, tools/ and .github/ count too (before, all 54 Android lessons were called stale: their
+         anchors only live in .kt files). */
       let code = "";
       try { code = fs.readFileSync(path.join(ROOT, "index.html"), "utf8") + fs.readFileSync(path.join(ROOT, "worker", "helper.js"), "utf8") + fs.readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8"); } catch (e) {}
-      const exists = a => fs.existsSync(path.join(ROOT, a.split(" ")[0].replace(/^node /, ""))) || code.includes(a) || /\s/.test(a);
+      const files = [];
+      const walk = d => { let es = []; try { es = fs.readdirSync(path.join(ROOT, d), { withFileTypes: true }); } catch (e) { return; }
+        for (const e of es) { const r = d + "/" + e.name;
+          if (e.isDirectory()) { if (!/^(build|node_modules|screenshots|\.cache|\.gradle)$/.test(e.name)) walk(r); }
+          else if (/\.(kt|kts|mjs|js|ts|tsx|yml|sh|txt|xml)$/.test(e.name)) files.push(r); } };
+      for (const d of ["android", "tools", ".github", "mods"]) walk(d);
+      for (const f of files) try { code += "\n" + fs.readFileSync(path.join(ROOT, f), "utf8"); } catch (e) {}
+      const exists = a => { const p = a.split(" ")[0].replace(/^node /, "");
+        return fs.existsSync(path.join(ROOT, p)) || (/[/.]/.test(p) && files.some(f => f.endsWith("/" + p) || f.includes("/" + p + "/"))) || code.includes(a) || /\s/.test(a); };
       process.stdout.write(JSON.stringify(brief(items, { exists })));
     } else if (cmd === "list" || !cmd) {
       const show = items.filter(x => !opt.open || (x.kind === "missed" && x.open));
