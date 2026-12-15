@@ -46,12 +46,23 @@ object UpdatePlan {
 
     enum class Next { InstallNow, WhenLeft, TapNextOpen }
 
-    fun next(ask: Ask, selfOwned: Boolean): Next = when {
+    /**
+     * [tapWanted]: Android already asked for its tap on this version (a "when left" install came back wanting one, or
+     * Cancel). #786 (android-v53 → v54): a background check then sent it back to "when left", which wanted the tap
+     * again where nobody could give it, round and round until Settings › Install; it now waits for the owner.
+     */
+    fun next(ask: Ask, selfOwned: Boolean, tapWanted: Boolean = false): Next = when {
         ask == Ask.Install -> Next.InstallNow
+        tapWanted -> if (ask == Ask.Check) Next.InstallNow else Next.TapNextOpen
         selfOwned -> Next.WhenLeft
         ask == Ask.Check -> Next.InstallNow
         else -> Next.TapNextOpen
     }
+
+    /** An open asks for a wanted tap at the first open for that version, then again once [ASK_GAP] has passed (#786). */
+    fun askAgain(tap: Int, asked: Int, askedAt: Long, now: Long): Boolean = tap != asked || now - askedAt >= ASK_GAP
+
+    const val ASK_GAP = 60 * 60_000L
 
     /** Opens with an update still not installed before it's reported as stuck. */
     const val STUCK_OPENS = 3
@@ -115,8 +126,9 @@ object Updater {
             }
         }
         val tap = p.getInt("updTap", 0)
-        if (tap > me && p.getInt("updTapAsked", 0) != tap) {
-            p.edit().putInt("updTapAsked", tap).apply()
+        val now = System.currentTimeMillis()
+        if (tap > me && UpdatePlan.askAgain(tap, p.getInt("updTapAsked", 0), p.getLong("updTapAt", 0L), now)) {
+            p.edit().putInt("updTapAsked", tap).putLong("updTapAt", now).apply()
             run(ctx, UpdatePlan.Ask.Install)
             return
         }
@@ -126,7 +138,14 @@ object Updater {
 
     private fun why(ctx: Context): String {
         val by = runCatching { ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName }.getOrNull()
-        return "state ${state.value}, installed by ${by ?: "unknown"}, install unknown apps ${canInstall(ctx)}"
+        val last = Store.prefs.getString("updLast", null)
+        return "state ${state.value}, installed by ${by ?: "unknown"}, install unknown apps ${canInstall(ctx)}" +
+            (last?.let { ", Android last said: $it" } ?: "")
+    }
+
+    /** What Android last said about an install session (InstallResultReceiver), for the stuck report (#786). */
+    internal fun said(code: Int, status: Int, msg: String) {
+        Store.prefs.edit().putString("updLast", "v$code status $status${if (msg.isBlank()) "" else " ($msg)"}").apply()
     }
 
     private fun pending(code: Int) {
@@ -176,7 +195,7 @@ object Updater {
                 val apk = download(ctx, rel)
                 verify(ctx, apk, rel.code)?.let { why -> apk.delete(); set(State.Failed(why)); return@attempt }
                 pending(rel.code)
-                when (UpdatePlan.next(ask, selfOwned(ctx))) {
+                when (UpdatePlan.next(ask, selfOwned(ctx), tapWanted = Store.prefs.getInt("updTap", 0) == rel.code)) {
                     UpdatePlan.Next.InstallNow -> Install.start(ctx, apk, rel.code, now = true)
                     UpdatePlan.Next.WhenLeft -> Install.start(ctx, apk, rel.code, now = false)
                     UpdatePlan.Next.TapNextOpen -> needsTap(rel.code)

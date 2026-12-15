@@ -18,6 +18,7 @@ class InstallResultReceiver : BroadcastReceiver() {
         val code = intent.getIntExtra("code", 0)
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+        if (status != PackageInstaller.STATUS_SUCCESS) Updater.said(code, status, msg)
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> Unit // this process is replaced; PackageReplacedReceiver runs in the new one
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {

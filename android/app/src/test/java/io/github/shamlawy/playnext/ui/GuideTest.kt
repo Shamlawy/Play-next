@@ -136,11 +136,13 @@ class GuideTest {
         assertTrue("v53 plays the opening reel", Guide.shows(entry(53)))
         assertTrue("v54 opens Home (the widgets)", Guide.shows(entry(54)))
         assertTrue("v55 opens Home (Phase 3's check)", Guide.shows(entry(55)))
+        assertTrue("v56 opens Settings (updates ask again)", Guide.shows(entry(56)))
         assertFalse("a typo is no place", Guide.known("game:abuot"))
         assertTrue(Guide.line(entry(43)).startsWith("Let's try v43: In Games › Queue, double tap a card to turn it"))
     }
 
     @Test fun showMeOpensTheQueueWithACardTurnedAndTheBarThenNext() {
+        Tried.mark(56, "ok")
         Tried.mark(54, "ok")
         Tried.mark(53, "ok")
         Tried.mark(52, "ok")
@@ -149,7 +151,7 @@ class GuideTest {
         Tried.mark(49, "ok") // tried already; v55 isn't, so Next after v43 is v55 (the only one of the last five left)
         show(Nav("games", listOf("news:0")))
         rule.onNodeWithText("What's new").assertExists()
-        // v54, v53, v52, v51, v50 and v49 are marked tried (their cards show the answer, no Show me) and v44's place is What's new itself, so
+        // v56, v54, v53, v52, v51, v50 and v49 are marked tried (their cards show the answer, no Show me) and v44's place is What's new itself, so
         // v55's is the first, v48's the second, v47's the third, v46's the fourth, v45's the fifth and v43's the sixth
         rule.onAllNodesWithText("Show me")[5].performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(600)
@@ -184,8 +186,8 @@ class GuideTest {
 
     @Test fun somethingsOffGoesToClaudeInYourWords() {
         show(Nav("games", listOf("news:0")))
-        // v55, v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v43, then v42
-        rule.onAllNodesWithText("Show me")[12].performScrollTo().performClick()
+        // v56, v55, v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v43, then v42
+        rule.onAllNodesWithText("Show me")[13].performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(600)
         assertTrue(has("Try it · v42"))
         rule.onNodeWithText("Something's off").performClick()
@@ -204,9 +206,9 @@ class GuideTest {
     }
 
     @Test fun settingsCountsWhatsLeftToTry() {
-        assertEquals("the last five releases, less the guide's own", listOf(55, 54, 53, 52, 51), Tried.left(News.all!!).map(WhatsNew.Entry::v))
-        Tried.mark(51, "ok")
-        assertEquals(listOf(55, 54, 53, 52), Tried.left(News.all!!).map { it.v })
+        assertEquals("the last five releases, less the guide's own", listOf(56, 55, 54, 53, 52), Tried.left(News.all!!).map(WhatsNew.Entry::v))
+        Tried.mark(52, "ok")
+        assertEquals(listOf(56, 55, 54, 53), Tried.left(News.all!!).map { it.v })
     }
 
     companion object {
