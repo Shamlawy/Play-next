@@ -1,6 +1,7 @@
 # Composable parameters Compose compares by identity (unstable types; tools/compose-check.mjs). Each was
 # checked: the caller passes the same object until it really changes (a new backup, a new day, a new list).
 AddGames.lib: Library
+AddPage.ready: Ready
 AsOf.r: Ready
 Back.g: Game
 Back.q: Queue
@@ -8,6 +9,7 @@ Back.t: Animatable<Float, AnimationVector1D>
 BackButtons.g: Game
 BackMenu.g: Game
 BackupCard.games: State
+BigWords.c: Big
 CardLogo.enter: Animatable<Float, AnimationVector1D>
 CardLogo.g: Game
 CardSheet.g: Game
@@ -19,16 +21,23 @@ Chart.c: Chart
 Chart.t: Animatable<Float, AnimationVector1D>
 Chip.c: Chip
 Chips.items: List<Pair<String, String>>
+ClassicCard.g: Game
+ClassicCard.h: Home
+ColourCard.g: Game
+ColourCard.h: Home
 CustomiseSheet.games: State
 DeckCard.g: Game
 DeckCard.q: Queue
 DeckCard.unstable x: Animatable<Float, *>
+DetailsStep.unstable zone: ZoneId
+Donut.segs: List<Slice>
 DrawnCover.g: Game
 DriftCard.r: Risk
 DropRow.l: QList
 EditSheet.games: State
 Fan.covers: List<Game>
 Fan.t: Animatable<Float, AnimationVector1D>
+FarRows.c: Far
 FlyingCover.f: Flight
 FlyingCover.g: Game
 ForecastCard.words: Triple<List<Pair<String, Boolean>>, String, String?>
@@ -48,26 +57,34 @@ HeaderCard.cards: Cards?
 HeaderCard.lib: Library
 Hero.g: Game
 Hero.h: Home
+HitCard.h: Hit
+Hits.hits: List<Hit>
 HomeGroups.lib: Library
 HomeHead.h: Home
 HomePage.games: State
 HomeSearch.h: Home
+HomeTiles.h: Home
 HomeTop.ready: Ready
+HoursBars.c: Hours
 HoursSheet.g: Game
 HoursSheet.lib: Library
 LikeThis.g: Game
 LikeThis.q: Queue
 ListRow.l: QList
 ListsSheet.games: State
+LiveStrip.tiles: List<Tile>
 LogoSlot.lib: Library
 LookPreview.g: Game
 MainRow.g: Game
 MainRow.lib: Library
 MainRow.page: Page
 MixBar.segs: List<Seg>
+MonthBars.c: Months
+MoreCard.c: More
 MoreDrawer.g: Game
 MoreDrawer.page: Page
 MoreDrawer.unstable slide: Animatable<Float, *>
+MoreForYou.h: Home
 NexiLine.h: Home
 NexiSeat.nexi: Nexi?
 NextFour.h: Home
@@ -90,6 +107,7 @@ PlatPill.chips: List<Chip>
 PlatRow.chips: List<Chip>
 PlayNextRoot.link: Route?
 PlayedGroup.rec: Played
+PlayingTile.h: Home
 PricesSec.g: Game
 PricesSec.lib: Library
 PricesSec.page: Page
@@ -109,11 +127,18 @@ QueuePriceLine.g: Game
 QueuePriceLine.q: Queue
 QueueRow.g: Game
 QueueRow.q: Queue
+QueueTile.h: Home
+Rail.strip: List<Tile>?
 Rail.views: List<Pair<String, String>>
 RailColumn.views: List<Pair<String, String>>
 RailViews.views: List<Pair<String, String>>
 RenameRow.l: QList
 ResetAsk.g: Game
+RevealScene.r: Run
+RevealScene.shards: List<Shard>
+RevealScene.unstable crack: Animatable<Float, *>
+RevealScene.unstable fly: Animatable<Float, *>
+RevealScene.unstable t: Animatable<Float, *>
 ReviewsSec.g: Game
 ReviewsSec.lib: Library
 ReviewsSec.page: Page
@@ -129,7 +154,6 @@ SelPanel.g: Game
 SelPanel.pick: QueuePick
 SelPanel.q: Queue
 SettingsSheet.games: State
-SharedCard.s: Shared
 SheetPrice.g: Game
 SheetPrice.lib: Library
 SheetPrice.p: Px?
@@ -150,12 +174,21 @@ SimCards.l: List<Card>
 SimCards.lib: Library
 SimilarSheet.g: Game
 SimilarSheet.q: Queue
+Slash.unstable t: Animatable<Float, *>
 Spotlight.l: Line
+Stack.h: Home
+StackPages.cards: List<More>
+StackPages.h: Home
+StackSheet.games: State
+StandRows.c: Stand
+StatTile.h: Home
 Stats.stats: List<Stat>
 StickyBar.g: Game
 StoryCard.g: Game
 StoryCard.lib: Library
 Strip.byId: Map<String, Game>
+StripCopy.tiles: List<Tile>
+StripTile.t: Tile
 TabPage.games: State
 TabTop.games: State
 Tags.g: Game
@@ -164,50 +197,20 @@ Tags.page: Page
 Tags.unstable slide: Animatable<Float, *>
 ThenNowCard.c: Card
 Ticket.st: Stat
+TicketTile.h: Home
 Tiles.g: Game
 Tiles.lib: Library
 Tiles.page: Page
 Toggles.items: List<Pair<String, String>>
 Toggles.off: Set<String>
+TonightWords.c: Tonight
 TopPills.h: Home
 TopPills.top: List<Game>
 TryRow.items: List<Pair<String, Function0<Unit>>>
 Vessel.t: Animatable<Float, AnimationVector1D>
 ViewBar.views: List<Pair<String, String>>
 Waiting.f: Fetching?
+WeekWords.c: Week
 WhereCard.g: Game
 WhySheet.g: Game
 WhySheet.lib: Library
-RevealScene.r: Run
-RevealScene.shards: List<Shard>
-RevealScene.unstable crack: Animatable<Float, *>
-RevealScene.unstable fly: Animatable<Float, *>
-RevealScene.unstable t: Animatable<Float, *>
-Slash.unstable t: Animatable<Float, *>
-ClassicCard.g: Game
-ClassicCard.h: Home
-ColourCard.g: Game
-ColourCard.h: Home
-Donut.segs: List<Slice>
-HomeTiles.h: Home
-PlayingTile.h: Home
-QueueTile.h: Home
-StatTile.h: Home
-TicketTile.h: Home
-BigWords.c: Big
-HoursBars.c: Hours
-MonthBars.c: Months
-MoreCard.c: More
-MoreForYou.h: Home
-Stack.h: Home
-StackPages.cards: List<More>
-StackPages.h: Home
-StackSheet.games: State
-FarRows.c: Far
-StandRows.c: Stand
-TonightWords.c: Tonight
-WeekWords.c: Week
-LiveStrip.tiles: List<Tile>
-Rail.strip: List<Tile>?
-StripCopy.tiles: List<Tile>
-StripTile.t: Tile
