@@ -89,6 +89,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.shamlawy.playnext.data.Games
+import io.github.shamlawy.playnext.data.Game
 import kotlinx.coroutines.delay
 import io.github.shamlawy.playnext.data.Edit
 import io.github.shamlawy.playnext.data.Drift
@@ -287,6 +288,17 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             },
         )
     }
+    // a game you just added (Add's Next or a result's plus, `#f-save`): Games › Queue with its card open, and the line
+    // "<title> is in the queue" (the web's toast). The tab you had stays, as the web's `focusId` (its first card opens
+    // when that tab doesn't hold the new game)
+    val addedTo: (Game) -> Unit = { g: Game ->
+        (games as? Games.State.Ready)?.lib?.let { lib ->
+            val qp = queue.pick(lib)
+            qp.open(g.id)
+            qp.say(g.title + " is in the queue")
+        }
+        go(nav.go("games").view("games", "queue"))
+    }
     // the Queue's tab and order stay yours while the app is open (the web saves `S.qFilter`), held by the root ([queue])
     // so the 120 Hz test or the restore screen never resets them, and the lists sheet can show a list in it too
     // Your lists and the Game shuffler, from Sort's menu
@@ -401,7 +413,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
                     Page(w, rail, Modifier.graphicsLayer { alpha = if (covered) 0f else 1f }, room) {
                         if (!wide) TabBar(nav.tab, pick, settings)
                         Column(Modifier.entrance(enter)) {
-                            TabPage(nav.tab, view, games, wide, w, askCode = { step(nav.open("code")) })
+                            TabPage(nav.tab, view, games, wide, w, askCode = { step(nav.open("code")) }, added = addedTo)
                         }
                     }
                 }

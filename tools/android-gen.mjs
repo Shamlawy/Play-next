@@ -205,6 +205,8 @@ const RULES = {
   /* Character select (v301): the panel's veil (`.qfsel::before`: the shade mixed with the game's colour, the far shade,
      the foot along the panel and the covers) and a bar's unlit segment */
   QF_SHADE: cssColour("#p-queue .qfsel::before", "background", 0), QF_SHADE_FAR: cssColour("#p-queue .qfsel::before", "background", 1),
+  // Add's preview card (v195): the picture fades to near-black at its foot, the hit's plus has a dark shadow
+  ADD_FOOT: cssColour("#p-add.anew .aw-prev::after", "background", 1), ADD_PLUS_SHADE: cssColour("#p-add.anew .hitadd", "box-shadow"),
   QF_FOOT: cssColour("#p-queue .qfsel::before", "background", 2), QF_SEG_OFF: cssColour("#p-queue .qfseg i", "background"),
   /* the panel's box art: its 2px light edge (`.qfcv`'s second box-shadow) */
   QF_CV_EDGE: cssColour("#p-queue .qfcv", "box-shadow", 1),
@@ -381,6 +383,8 @@ const LIST_ICONS = LIST_MARKS.map(([, n, , d]) => ["list:" + n, typeof d === "fu
 /* the app's own drawings for things the web shows with a character (the picker's "in this list" tick, the web's ✓),
    in the v247 style: 24x24, fill-only, one part at .35 */
 const APP_DRAWN = {
+  /* Add's empty preview (the web's 🎮): a controller, its body faint, the cross and two buttons solid */
+  pad: '<path opacity=".35" d="M7.2 6h9.6a5 5 0 0 1 4.9 4l1.1 5.6a2.7 2.7 0 0 1-4.7 2.3L15.9 15.5H8.1l-2.2 2.4a2.7 2.7 0 0 1-4.7-2.3L2.3 10a5 5 0 0 1 4.9-4z"/><path d="M7 8.6h1.7v1.8h1.8v1.7H8.7v1.8H7v-1.8H5.2v-1.7H7zM15.8 10.4a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zm2.6-1.9a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/>',
   tick: '<circle opacity=".35" cx="12" cy="12" r="10.2"/><path d="M10.4 17.2 5.8 12.6l1.7-1.7 2.9 2.9 6.1-6.1 1.7 1.7z"/>',
   /* a game's page (the web's emoji: ◀ Back, 🧭 Your progress, 📖 About, 📷 Screenshots, ▶ Start playing / the trailer,
      🏁 I finished it, ✕ closing the screenshot viewer) */

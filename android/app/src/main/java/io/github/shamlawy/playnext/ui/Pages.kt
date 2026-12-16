@@ -24,16 +24,15 @@ import io.github.shamlawy.playnext.data.Game
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.JsDate
 import io.github.shamlawy.playnext.data.Times
-import io.github.shamlawy.playnext.kit.Shared
 import java.time.ZoneId
 
 /**
- * What each tab shows until its own phase builds it: Home your games at a glance; every view of Games, Plan and Taste,
- * and Add, its header card and what's coming (the Queue, until phase 1, your games as they came from the backup).
+ * What each tab shows until its own phase builds it: Home your games at a glance; every view of Games, Plan and Taste
+ * its header card and what's coming; Add its header card and the form (Phase 4, [AddPage]).
  * Every tab and view already has its place, its icon and its scroll spot.
  */
 @Composable
-fun TabPage(tab: String, view: String?, games: Games.State, wide: Boolean, screen: Dp, askCode: () -> Unit) {
+fun TabPage(tab: String, view: String?, games: Games.State, wide: Boolean, screen: Dp, askCode: () -> Unit, added: (Game) -> Unit = {}) {
     if (tab == "home") {
         HomePage(games, wide, screen, askCode)
         return
@@ -46,7 +45,10 @@ fun TabPage(tab: String, view: String?, games: Games.State, wide: Boolean, scree
         Card { if (games is Games.State.NoCode) NoGames(askCode) else Waiting(games as? Games.State.Fetching, askCode) }
         return
     }
-    if (tab == "add") LocalShared.current?.let { SharedCard(it) }
+    if (tab == "add") {
+        AddPage(ready, wide, added)
+        return
+    }
     Card { BasicText(SOON[v] ?: "", style = Type.note) }
 }
 
@@ -66,16 +68,6 @@ fun TabTop(tab: String, view: String?, games: Games.State, wide: Boolean, screen
     if (ready != null && kind != null) HeaderCard(kind, title, ready.lib, screen, ready.cards) else PlainTitle(title, wide)
 }
 
-/** Something shared into the app (a store page, a trailer, a name): the game it names; adding it comes with Add's phase. */
-@Composable
-private fun SharedCard(s: Shared) {
-    Card(Modifier.padding(bottom = 12.dp)) {
-        BasicText("From your share", style = Type.kicker)
-        BasicText(s.name, style = Type.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        BasicText("Finding it and adding it from here comes in phase 4, with Search.", style = Type.note)
-    }
-}
-
 /** The line for a part of the app a later update builds ([SOON]'s words, one place). */
 fun soon(key: String): String = SOON[key] ?: "That arrives in a later update."
 
@@ -92,7 +84,6 @@ private val SOON = mapOf(
     "duels" to "Duels arrive in phase 6.",
     "friend" to "Friend arrives in phase 6.",
     "book" to "The skills book arrives in phase 6.",
-    "add" to "Search, Discover and the art pickers arrive in phase 4.",
     "wrapped" to "Year wrapped and the monthly recaps arrive in phase 5.",
     "taste" to "Taste arrives in phase 6.",
     "chat" to "Chatting with Nexi arrives in phase 8.",

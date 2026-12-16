@@ -29,6 +29,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.shamlawy.playnext.Store
+import io.github.shamlawy.playnext.data.Add
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.Shuffler
 import io.github.shamlawy.playnext.data.Library
@@ -76,6 +77,8 @@ class ScreensTest {
         Store.init(ApplicationProvider.getApplicationContext())
         // "as of" is in the phone's zone: the same picture on every machine
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        // Add's form outlives a screen (it keeps what you typed): every test starts from a blank one
+        AddForm.clear()
     }
 
     /** Made-up games with what the header cards read: genres, hours, when each was added, finishes, a duel. */
@@ -195,7 +198,34 @@ class ScreensTest {
     @Test fun plan412() = shot("plan", 412, content = tab("plan"))
     @Test fun plan859() = shot("plan", 859, content = tab("plan"))
     @Test fun taste412() = shot("taste", 412, content = tab("taste"))
+    @Test fun add412() = shot("add", 412, content = tab("add"))
     @Test fun add859() = shot("add", 859, content = tab("add"))
+
+    /** Add's results (made-up, no pictures so nothing waits on a download) and a filled form at each step. */
+    private val hit = Add.Hit(
+        Json.parseToJsonElement(
+            """{"id":4021,"name":"Lantern Coast","released":"2027-03-12","playtime":30,"metacritic":88,
+               "genres":[{"name":"Action"},{"name":"Role-playing games (RPG)"}],"tags":[],
+               "platforms":[{"platform":{"name":"PlayStation 5"}},{"platform":{"name":"PC"}}]}""",
+        ).jsonObject,
+    )
+    private val hit2 = Add.Hit(Json.parseToJsonElement("""{"id":4022,"name":"Lantern Coast: Tides","released":"2019-06-01","genres":[{"name":"Puzzle"}]}""").jsonObject)
+    private fun filled(step: Int) {
+        val (d, q, f) = Add.fill(hit, Add.blank(), now, java.time.ZoneId.of("UTC"))
+        AddForm.d = d.set("hype", JsonPrimitive(9))
+        AddForm.qMsg = q
+        AddForm.fMsg = f
+        AddForm.step = step
+    }
+    @Test fun addHits412() {
+        AddForm.q = "lantern"
+        AddForm.hits = listOf(hit, hit2)
+        AddForm.qMsg = Add.HITS
+        shot("add-hits", 412, content = tab("add"))
+    }
+    @Test fun addLook412() = filled(2).let { shot("add-look", 412, content = tab("add")) }
+    @Test fun addDetails412() = filled(3).let { shot("add-details", 412, content = tab("add")) }
+    @Test fun addDetails859() = filled(3).let { shot("add-details", 859, content = tab("add")) }
 
     /** A Steam link shared into the app: Add names the game it points at. */
     @Test fun shared412() = shot("shared", 412) {

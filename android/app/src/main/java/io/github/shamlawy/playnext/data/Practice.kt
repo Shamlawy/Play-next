@@ -33,8 +33,15 @@ object Practice {
      */
     const val WIPED = "pn:wiped"
 
-    /** The keys that change your games (not Customise's): a newer backup drops them ([Games] build). */
-    val KEYS = setOf(GAMES, RECS, GONE, WIPED)
+    /**
+     * `[game]`: whole games you added (Add, Phase 4), in the order you added them. Laid after the backup's games (the
+     * web pushes a new game last) and before [GAMES] and [GONE], so a later change, the hype seat's `ord` and a delete
+     * all apply to them as to any game (android/parity/4-map/3-critic.md X1).
+     */
+    const val ADDED = "pn:add"
+
+    /** The keys that change your games (not Customise's): a newer backup drops them ([Games] build), an add too (M11). */
+    val KEYS = setOf(GAMES, RECS, GONE, WIPED, ADDED)
 
     /** Left in the built copy (never in a backup): the games a practice change touched, for the page's thin line. */
     const val CHANGED = "pn:changed"
@@ -54,9 +61,12 @@ object Practice {
         val recs = obj(s[RECS])
         val gone = ids(s[GONE]).toSet()
         val wiped = ids(s[WIPED]).toSet()
-        if (edits.isEmpty() && recs.isEmpty() && gone.isEmpty() && wiped.isEmpty()) return JsonObject(s.filterKeys { it != GAMES && it != RECS && it != GONE })
-        val out = LinkedHashMap(s.filterKeys { it != GAMES && it != RECS && it != GONE })
-        (s["games"] as? JsonArray)?.let { a ->
+        val added = (s[ADDED] as? JsonArray).orEmpty()
+        val mine = setOf(GAMES, RECS, GONE, ADDED)
+        if (edits.isEmpty() && recs.isEmpty() && gone.isEmpty() && wiped.isEmpty() && added.isEmpty()) return JsonObject(s.filterKeys { it !in mine })
+        val out = LinkedHashMap(s.filterKeys { it !in mine })
+        val games = if (added.isEmpty()) s["games"] as? JsonArray else JsonArray((s["games"] as? JsonArray).orEmpty() + added)
+        games?.let { a ->
             out["games"] = JsonArray(a.mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull e
                 val id = Backup.str(o["id"])
@@ -74,7 +84,8 @@ object Practice {
             val out2 = gone + wiped
             out["duels"] = JsonArray(a.filter { e -> (e as? JsonObject)?.let { d -> Backup.str(d["a"]) !in out2 && Backup.str(d["b"]) !in out2 } ?: true })
         }
-        out[CHANGED] = JsonArray((edits.keys + recs.keys - gone).distinct().map(::JsonPrimitive))
+        val addedIds = added.mapNotNull { (it as? JsonObject)?.let { o -> Backup.str(o["id"]) } }
+        out[CHANGED] = JsonArray((edits.keys + recs.keys + addedIds - gone).distinct().map(::JsonPrimitive))
         return JsonObject(out)
     }
 
@@ -89,6 +100,9 @@ object Practice {
 
     /** [cur] (the practice [RECS] now) with game [id]'s record set, or taken away when [rec] is null. */
     fun record(cur: JsonElement?, id: String, rec: JsonObject?): JsonObject = JsonObject(obj(cur) + (id to (rec ?: JsonNull)))
+
+    /** [cur] (the practice [ADDED] now) with [game] added last. */
+    fun added(cur: JsonElement?, game: JsonObject): JsonArray = JsonArray((cur as? JsonArray).orEmpty() + game)
 
     /** [cur] (the practice [GONE] now) with [id] deleted, or back when [on] is false. */
     fun gone(cur: JsonElement?, id: String, on: Boolean): JsonArray =

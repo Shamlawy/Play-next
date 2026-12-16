@@ -329,7 +329,7 @@ object Edit {
         val v = raw.trim()
         if (v.isEmpty()) return Link.Bad("Nothing to use — paste a link first.")
         val id = STEAM.find(v)?.let { m -> m.groupValues[1].ifEmpty { m.groupValues[2] } } ?: v.takeIf { Regex("^\\d{2,8}$").matches(it) }
-        if (id != null) return Link.Use(Web.STEAM_CDN + "steam/apps/$id/" + steamFile(role), "Took ${steamFile(role)} from Steam. Tap Save.", id)
+        if (id != null) return Link.Use(Web.STEAM_CDN + "$id/" + steamFile(role), "Took ${steamFile(role)} from Steam. Tap Save.", id)
         GH.find(v)?.let { m -> return Link.Use("https://raw.githubusercontent.com/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}", "Turned that page address into a direct image link. Tap Save.") }
         if (!Regex("^(https?:|data:)", RegexOption.IGNORE_CASE).containsMatchIn(v)) return Link.Bad("That isn't a web link. It needs to start with http.")
         return Link.Use(v, "Looks good. Tap Save.")

@@ -332,7 +332,7 @@ private val STATUS = listOf("confirmed" to "confirmed", "rumoured" to "rumoured"
  * for each change of the draft (never changed in place), so it's compared like a value.
  */
 @androidx.compose.runtime.Immutable
-private class Ctx(val lib: Library, val g: Game, val q: Queue, val d: Edit.Draft, val set: (Edit.Draft) -> Unit, val say: (String?) -> Unit, val cur: () -> Edit.Draft = { d })
+internal class Ctx(val lib: Library, val g: Game, val q: Queue?, val d: Edit.Draft, val set: (Edit.Draft) -> Unit, val say: (String?) -> Unit, val cur: () -> Edit.Draft = { d })
 
 /**
  * The sheet itself (`#sheet`): at most 620 wide, `--u-pan` with a hairline, round 28 at the top (all round once
@@ -393,16 +393,16 @@ private fun GroupRow(name: String, sum: String, open: () -> Unit) {
 }
 
 @Composable
-private fun Label(text: String) = BasicText(text, style = Type.label, modifier = Modifier.padding(top = 4.dp))
+internal fun Label(text: String) = BasicText(text, style = Type.label, modifier = Modifier.padding(top = 4.dp))
 
 @Composable
-private fun Note(text: String) = BasicText(text, style = Type.note)
+internal fun Note(text: String) = BasicText(text, style = Type.note)
 
-private enum class Kind { Plain, Go, Del }
+internal enum class Kind { Plain, Go, Del }
 
 /** `.btn` / `.btn.ghost` / `.btn.danger`: 48 tall, round, the accent for the main one. */
 @Composable
-private fun EBtn(text: String, kind: Kind, modifier: Modifier = Modifier, enabled: Boolean = true, icon: String? = null, onClick: () -> Unit) {
+internal fun EBtn(text: String, kind: Kind, modifier: Modifier = Modifier, enabled: Boolean = true, icon: String? = null, onClick: () -> Unit) {
     val volt = LocalLook.current.volt
     val bg = when (kind) { Kind.Go -> volt; Kind.Del -> Pn.hot.copy(alpha = .14f); Kind.Plain -> Pn.card }
     val ink = when { !enabled -> Pn.mute; kind == Kind.Go -> Pn.void; kind == Kind.Del -> Pn.hot; else -> Pn.ice }
@@ -421,15 +421,17 @@ private fun EBtn(text: String, kind: Kind, modifier: Modifier = Modifier, enable
 
 /** A text box (`input` / `textarea` in the sheet): `--void`, a hairline in steel, round 12, its label above. */
 @Composable
-private fun Field(c: Ctx, key: String, label: String, had: String, hint: String = "", lines: Int = 1, number: Boolean = false) {
+internal fun Field(c: Ctx, key: String, label: String, had: String, hint: String = "", lines: Int = 1, number: Boolean = false, enabled: Boolean = true, modifier: Modifier = Modifier) {
     Label(label)
     val v = c.d.typed(key, had)
     val shape = RoundedCornerShape(12.dp)
-    Box(Modifier.fillMaxWidth().background(Pn.void, shape).border(1.dp, Pn.steel, shape).padding(horizontal = 12.dp, vertical = 11.dp)) {
+    Box(modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else .35f }.background(Pn.void, shape).border(1.dp, Pn.steel, shape).padding(horizontal = 12.dp, vertical = 11.dp)) {
         if (v.isEmpty() && hint.isNotEmpty()) BasicText(hint, style = Type.body.copy(color = Pn.mute))
         BasicTextField(
             value = v,
-            onValueChange = { c.set(c.d.set("in:$key", JsonPrimitive(if (number) it.filter { ch -> ch.isDigit() || ch == '.' } else it))) },
+            enabled = enabled,
+            // through the newest draft (L277): a tap's own write may not have reached [c] yet
+            onValueChange = { c.set(c.cur().set("in:$key", JsonPrimitive(if (number) it.filter { ch -> ch.isDigit() || ch == '.' } else it))) },
             singleLine = lines == 1,
             minLines = lines,
             textStyle = Type.body.copy(color = Pn.ice),
@@ -443,7 +445,7 @@ private fun Field(c: Ctx, key: String, label: String, had: String, hint: String 
 /** Toggle chips (any number on), the picked ones in your accent: Platforms, Genres, What got you. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Toggles(items: List<Pair<String, String>>, on: (String) -> Boolean, icon: (String) -> String? = { null }, flip: (String) -> Unit) {
+internal fun Toggles(items: List<Pair<String, String>>, on: (String) -> Boolean, icon: (String) -> String? = { null }, flip: (String) -> Unit) {
     val volt = LocalLook.current.volt
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         for ((v, label) in items) {
@@ -508,9 +510,9 @@ private fun NameGroup(c: Ctx) {
 @Composable
 private fun ReleaseGroup(c: Ctx, now: () -> Long) {
     Label("Release date")
-    DatePick(c.d.str("date"), Edit.today(now(), c.q.zone).toEpochDay()) { v -> c.set(Edit.pickDate(c.d, v)) }
+    DatePick(c.d.str("date"), Edit.today(now(), c.q?.zone ?: ZoneId.systemDefault()).toEpochDay()) { v -> c.set(Edit.pickDate(c.d, v)) }
     // the box already says the date in words; the line under it only when there's none ("shows as TBA")
-    if (c.d.str("date").isEmpty()) Note(Edit.dateSay(c.q, ""))
+    if (c.d.str("date").isEmpty()) c.q?.let { Note(Edit.dateSay(it, "")) }
     Field(c, "hours", "Main story (hours)", if (Backup.truthy(c.g["hours"])) Backup.str(c.g["hours"]) else "", number = true)
     if (Edit.nexiHours(c.g, c.d)) Note("Typical time, filled in by Nexi")
     Field(c, "hoursX", "Story + extras", if (Backup.truthy(c.g["hoursX"])) Backup.str(c.g["hoursX"]) else "", hint = Edit.hoursHint(c.g, "hoursX"), number = true)
@@ -554,7 +556,7 @@ private fun ReleaseGroup(c: Ctx, now: () -> Long) {
  * as words with ✕ to clear it, and under it the month picker's look (‹ year ›, twelve months) plus the month's days.
  */
 @Composable
-private fun DatePick(value: String, todayDay: Long, pick: (String) -> Unit) {
+internal fun DatePick(value: String, todayDay: Long, pick: (String) -> Unit) {
     val today = LocalDate.ofEpochDay(todayDay)
     val volt = LocalLook.current.volt
     val cur = runCatching { LocalDate.parse(value) }.getOrNull()
@@ -638,19 +640,19 @@ private fun MonthGrid(picked: Int, off: (Int) -> Boolean, pick: (Int) -> Unit) {
 }
 
 @Composable
-private fun PlatGroup(c: Ctx) {
+internal fun PlatGroup(c: Ctx) {
     val list = c.d.str("platforms")
-    Toggles(PLAT_ITEMS, { Edit.has(list, it) }, icon = { n -> Plat.of(n)?.first?.takeIf { it != "io" }?.let { "plat:$it" } }) { n -> c.set(c.d.set("platforms", JsonPrimitive(Edit.toggle(c.d.str("platforms"), n)))) }
+    Toggles(PLAT_ITEMS, { Edit.has(list, it) }, icon = { n -> Plat.of(n)?.first?.takeIf { it != "io" }?.let { "plat:$it" } }) { n -> c.set(c.cur().set("platforms", JsonPrimitive(Edit.toggle(c.cur().str("platforms"), n)))) }
 }
 
 private val PLAT_ITEMS = Web.PLATS.map { it to it }
 
 @Composable
-private fun GenreGroup(c: Ctx) {
+internal fun GenreGroup(c: Ctx) {
     val list = c.d.str("genres")
     for ((head, names) in GENRE_ITEMS) {
         Label(head)
-        Toggles(names, { Edit.has(list, it) }) { n -> c.set(c.d.set("genres", JsonPrimitive(Edit.toggle(c.d.str("genres"), n)))) }
+        Toggles(names, { Edit.has(list, it) }) { n -> c.set(c.cur().set("genres", JsonPrimitive(Edit.toggle(c.cur().str("genres"), n)))) }
     }
 }
 
@@ -708,7 +710,7 @@ private fun PlayedGroup(c: Ctx, rec: io.github.shamlawy.playnext.data.Played, no
     val runs = Backup.num(p["runs"], Backup.num(rec.o["runs"], 1.0, 1.0, 12.0), 1.0, 12.0)
     Slide(runs, 1.0, 12.0, 1.0, "${runs.toInt()}×", "Times through") { c.set(c.d.rec("runs", JsonPrimitive(it.toInt()))) }
     Label("When you finished it")
-    val today = Edit.today(now(), c.q.zone)
+    val today = Edit.today(now(), c.q?.zone ?: ZoneId.systemDefault())
     val fin = Backup.str(p["fin"]).ifEmpty { Backup.str(rec.o["t"]) }
     val fd = runCatching { LocalDate.parse(fin.take(10)) }.getOrNull()
     var year by rememberSaveable { mutableIntStateOf(fd?.year ?: today.year) }
@@ -835,31 +837,33 @@ private fun CoverGroup(c: Ctx) {
 /** The colour row (`swatchRow`): the palette round the colour wheel, greys last; a pick is yours (`colourHand`). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Swatches(c: Ctx) {
+internal fun Swatches(c: Ctx, auto: Boolean = true) {
     val cur = Game.hex(c.d.str("colour"))
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val now by rememberUpdatedState(c)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        // ✨ first: back to the art's colour, read now from the cover the form has (v294)
-        val auto = Art.colourAuto(c.d.g)
-        Box(
-            Modifier.size(Pn.touch).clickable(role = Role.RadioButton) {
-                Sounds.play(Sfx.Tap)
-                val src = Art.autoSrc(now.g, now.cur())
-                now.set(now.cur().setAll(mapOf("colourHand" to JsonPrimitive(false), "colourOf" to JsonPrimitive(""))))
-                scope.launch {
-                    val col = EditPics.colour(ctx, src)
-                    // only while it's still the same picture and no swatch was picked meanwhile
-                    if (Art.autoSrc(now.g, now.cur()) == src && !Backup.truthy(now.cur()["colourHand"])) now.set(now.cur().setAll(Art.autoColour(src, col)))
-                }
-            }.semantics { selected = auto; contentDescription = "Colour from the game's art" },
-            contentAlignment = Alignment.Center,
-        ) {
+        // ✨ first: back to the art's colour, read now from the cover the form has (v294); Add has none
+        if (auto) {
+            val fromArt = Art.colourAuto(c.d.g)
             Box(
-                Modifier.size(34.dp).background(Pn.card, Pn.pill).then(if (auto) Modifier.border(3.dp, Pn.ice, Pn.pill) else Modifier.border(1.dp, Pn.line2, Pn.pill)),
+                Modifier.size(Pn.touch).clickable(role = Role.RadioButton) {
+                    Sounds.play(Sfx.Tap)
+                    val src = Art.autoSrc(now.g, now.cur())
+                    now.set(now.cur().setAll(mapOf("colourHand" to JsonPrimitive(false), "colourOf" to JsonPrimitive(""))))
+                    scope.launch {
+                        val col = EditPics.colour(ctx, src)
+                        // only while it's still the same picture and no swatch was picked meanwhile
+                        if (Art.autoSrc(now.g, now.cur()) == src && !Backup.truthy(now.cur()["colourHand"])) now.set(now.cur().setAll(Art.autoColour(src, col)))
+                    }
+                }.semantics { selected = fromArt; contentDescription = "Colour from the game's art" },
                 contentAlignment = Alignment.Center,
-            ) { PnIcon("ui:spark", LocalLook.current.volt, 18.dp, null) }
+            ) {
+                Box(
+                    Modifier.size(34.dp).background(Pn.card, Pn.pill).then(if (fromArt) Modifier.border(3.dp, Pn.ice, Pn.pill) else Modifier.border(1.dp, Pn.line2, Pn.pill)),
+                    contentAlignment = Alignment.Center,
+                ) { PnIcon("ui:spark", LocalLook.current.volt, 18.dp, null) }
+            }
         }
         for (col in Edit.PALETTE_ROW) {
             val h = Edit.hex(col)
@@ -1066,7 +1070,7 @@ private fun ArtGroup(c: Ctx) {
 
 /** One picture to pick (`.sgpick`): its thumbnail on a checker, where it's from, its size with 4K / HD / Low. */
 @Composable
-private fun PickTile(p: Art.Pic, shape: String, on: Boolean, gone: () -> Unit, pick: () -> Unit) {
+internal fun PickTile(p: Art.Pic, shape: String, on: Boolean, gone: () -> Unit, pick: () -> Unit) {
     val volt = LocalLook.current.volt
     val (w, h) = when (shape) { "tall" -> 96.dp to 144.dp; "logo" -> 116.dp to 74.dp; else -> 150.dp to 70.dp }
     val r = RoundedCornerShape(8.dp)
@@ -1117,7 +1121,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.checker(s: Float) {
  * handed to [done]. It lives in memory only, like every practice change.
  */
 @Composable
-private fun UploadBtn(text: String, maxW: Int, q: Int, colour: Boolean, reading: () -> Unit, failed: (String) -> Unit, done: (EditPics.Up) -> Unit) {
+internal fun UploadBtn(text: String, maxW: Int, q: Int, colour: Boolean, reading: () -> Unit, failed: (String) -> Unit, done: (EditPics.Up) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val ok by rememberUpdatedState(done)

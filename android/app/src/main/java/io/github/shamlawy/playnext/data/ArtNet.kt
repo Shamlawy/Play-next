@@ -53,12 +53,15 @@ object ArtNet {
 
     /**
      * `artStores`: the stores' pictures for [title] (`{found, pics}`), or `{err}`; "helper-old" when the helper predates
-     * `/art`. Kept for the session per title, Steam id and wants.
+     * `/art`. Kept for the session per title, Steam id and [want].
      */
-    suspend fun stores(title: String, st: Long, cc: String, pscc: String, sw2: Boolean): JsonObject {
-        val key = Art.normT(title) + "|" + st + "|"
+    suspend fun stores(title: String, st: Long, cc: String, pscc: String, sw2: Boolean, want: List<String> = emptyList()): JsonObject {
+        val key = Art.normT(title) + "|" + st + "|" + want.joinToString(",")
         storesKept[key]?.let { return it }
-        val body = JsonObject(mapOf("t" to JsonPrimitive(title), "st" to JsonPrimitive(st), "cc" to JsonPrimitive(cc), "pscc" to JsonPrimitive(pscc), "sw2" to JsonPrimitive(sw2)))
+        val m = linkedMapOf<String, JsonElement>("t" to JsonPrimitive(title), "st" to JsonPrimitive(st), "cc" to JsonPrimitive(cc), "pscc" to JsonPrimitive(pscc), "sw2" to JsonPrimitive(sw2))
+        // only these stores (`want`, the Steam box asks Steam alone), in the cache key too, as the web's `artStores`
+        if (want.isNotEmpty()) m["want"] = JsonArray(want.map(::JsonPrimitive))
+        val body = JsonObject(m)
         return try {
             val (code, text) = post(Net.helper("/art"), body.toString())
             val j = parse(text) as? JsonObject ?: JsonObject(emptyMap())
