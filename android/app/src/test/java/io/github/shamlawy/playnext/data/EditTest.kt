@@ -208,7 +208,8 @@ class EditTest {
 
     @Test fun links() {
         val st = Edit.link("https://store.steampowered.com/app/1234567/Some_Game/", "cover") as Edit.Link.Use
-        assertTrue(st.url.endsWith("steam/apps/1234567/library_600x900_2x.jpg"))
+        // STEAM_CDN already ends in steam/apps/ (android-v30 doubled it)
+        assertEquals("https://cdn.cloudflare.steamstatic.com/steam/apps/1234567/library_600x900_2x.jpg", st.url)
         assertEquals("1234567", st.steamId)
         assertTrue((Edit.link("1234567", "back") as Edit.Link.Use).url.endsWith("library_hero.jpg"))
         assertEquals("https://raw.githubusercontent.com/someone/art/main/a.png", (Edit.link("https://github.com/someone/art/blob/main/a.png", "art") as Edit.Link.Use).url)

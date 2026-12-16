@@ -1,7 +1,7 @@
 # The Android app's what's new, the web app's WHATS_NEW for the app: one block per release, blocks split by blank lines.
 # v = the release (release= in android/version.properties), go = where What's new's Show me takes you (ui/Guide.kt):
 #   queue, card:out (a released game's card open on the Queue), flip (the Queue's first card turned over), settings,
-#   probe, news, top (Home), reel (plays the opening reel where you are), game:<what> (a game page: playing, about = the longest About, unplayed, priced, next = On deck's first);
+#   probe, news, top (Home), reel (plays the opening reel where you are), add (the Add tab), game:<what> (a game page: playing, about = the longest About, unplayed, priced, next = On deck's first);
 #   home shows no Show me (every block before v33). at = what it points at (may be empty), say = one line pitch (release
 #   v's say= is also its GitHub release notes), tryIt = what to try.
 # release-guard holds a release without its block (go, say and tryIt filled in).
@@ -341,3 +341,9 @@ go=settings
 at=
 say=Updates that need your tap now ask for it again when you open the app, instead of waiting quietly until you go to Settings.
 tryIt=Nothing to do: the next update asks on its own. If you skip Android's install box, it asks again an hour later at an open.
+
+v=57
+go=add
+at=
+say=Add is here: search the games database, tap a game's plus and it's in your Queue at once, seated by its hype, or fill the three steps (Find, Look, Details) yourself.
+tryIt=Open Add, type a few letters of a game and tap Search. Tap a result's plus: the Queue opens with its card. Then add one by hand through the three steps. Added games are practice too: they go when the app reopens.

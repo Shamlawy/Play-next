@@ -266,8 +266,7 @@ private val Q_LOOK = listOf("strap" to "Rows", "select" to "Character select")
 private val CARD_BG = listOf("hero" to "Art only", "plain" to "Plain")
 private val ROW_ART = listOf("yes" to "In its own spot on the row", "no" to "Off")
 
-@Composable
-private fun Label(text: String) = BasicText(text, style = Type.label, modifier = Modifier.padding(top = 4.dp))
+// Label is Edit's (EditSheet.kt), the same look
 
 /** `.chips`: pills with a hairline; the picked one in your accent with `--void` words (`html.ui2 .chip`). */
 @Composable
