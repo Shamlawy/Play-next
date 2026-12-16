@@ -46,7 +46,7 @@ object Add {
     const val NO_KEY = "No RAWG key in your backup yet: add it in the web app's Settings, then check for a newer copy."
     const val SEARCHING = "Searching…"
     const val NONE = "Nothing found. Try a shorter title."
-    const val HITS = "Tap ＋ to add it straight away, or tap the game to check the details first."
+    const val HITS = "Tap the plus to add it straight away, or tap the game to check the details first."
     const val OFFLINE = "Couldn't reach RAWG. Check you're online."
     const val NEED_TITLE = "Search and pick a game, or type a title."
     const val GIVE_TITLE = "Give it a title first."
@@ -214,6 +214,8 @@ object Add {
         )
         // "Playing now" starts its clock (the v218 hook on `syncPlayed`)
         if (state == "playing") m["plAt"] = JsonPrimitive(now)
+        // typed hours are yours (the web's `#f-save` capture hook), so HowLongToBeat never takes them over
+        if (!comp && hours > 0) m["hrsSrc"] = JsonPrimitive("me")
         return JsonObject(m)
     }
 
@@ -223,12 +225,26 @@ object Add {
     /** `#f-save.onclick` into the practice copy: [d]'s game added last, seated by hype; "Played it" gets its record. */
     fun add(lib: Library, d: Edit.Draft, now: Long, zone: ZoneId, cur: (String) -> JsonElement?, rnd: Random = Random.Default): Added? {
         if (title(d).isEmpty()) return null
-        val id = uid(lib.games.map { it.id }.toSet(), rnd)
+        // an add the rebuilt copy doesn't hold yet (two adds in a row: [Games.change] rebuilds off Main) is seated too,
+        // with its later changes, so no two games share a place
+        val gone = (cur(Practice.GONE) as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }.toSet()
+        val edits = cur(Practice.GAMES) as? JsonObject
+        val have = lib.games.map { it.id }.toSet()
+        val pending = (cur(Practice.ADDED) as? JsonArray).orEmpty().mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val gid = Backup.str(o["id"])
+            if (gid in have || gid in gone) null else Game(JsonObject(o + ((edits?.get(gid) as? JsonObject) ?: emptyMap())))
+        }
+        // and the places a pending add moved (its renumbering isn't in [lib] yet either); laying a change twice is harmless
+        val all = lib.games.map { g -> (edits?.get(g.id) as? JsonObject)?.let { Game(JsonObject(g.o + it)) } ?: g } + pending
+        // never an id a deleted game, a played record or an add still has: the practice copy would hide or mix them
+        val taken = have + pending.map { it.id } + gone + ((cur(Practice.RECS) as? JsonObject)?.keys ?: emptySet())
+        val id = uid(taken, rnd)
         val made = build(d, id, now, zone)
-        val seats = seat(lib.games, id, Backup.num(made["hype"], 0.0, -1e9, 1e9))
+        val seats = seat(all, id, Backup.num(made["hype"], 0.0, -1e9, 1e9))
         val game = JsonObject(made + ("ord" to JsonPrimitive(seats[id] ?: 1)))
         var games = cur(Practice.GAMES)
-        for (g in lib.games) {
+        for (g in all) {
             val o = seats[g.id] ?: continue
             if ((g["ord"] as? JsonPrimitive)?.doubleOrNull != o.toDouble()) games = Practice.fields(games, g.id, mapOf("ord" to JsonPrimitive(o)))
         }
@@ -247,7 +263,8 @@ object Add {
     /** `steamId(value)`: a store or community page's app id, or a bare 2-8 digit number; null when it's neither. */
     fun steamId(raw: String): String? {
         val v = raw.trim()
-        Regex("store\\.steampowered\\.com/app/(\\d+)|steamcommunity\\.com/app/(\\d+)").find(v)?.let { m -> return m.groupValues[1].ifEmpty { m.groupValues[2] } }
+        // at most 10 digits, so it always reads as a number (a longer one isn't a Steam app)
+        Regex("store\\.steampowered\\.com/app/(\\d+)|steamcommunity\\.com/app/(\\d+)").find(v)?.let { m -> return m.groupValues[1].ifEmpty { m.groupValues[2] }.takeIf { it.length <= 10 } }
         return v.takeIf { Regex("^\\d{2,8}$").matches(it) }
     }
 

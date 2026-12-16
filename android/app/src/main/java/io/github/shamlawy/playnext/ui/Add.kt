@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import io.github.shamlawy.playnext.data.Add
@@ -88,6 +89,9 @@ import io.github.shamlawy.playnext.kit.Sfx
 import io.github.shamlawy.playnext.kit.Shared
 import io.github.shamlawy.playnext.kit.Sounds
 import io.github.shamlawy.playnext.report.Crumbs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -118,6 +122,15 @@ object AddForm {
     /** Each search's number: an older answer that comes back late is dropped. */
     var asked = 0
 
+    /** Each Steam lookup's number, the same way (a link changed and looked up again mid-answer). */
+    var steamAsked = 0
+
+    /**
+     * Where the search and the Steam lookup run: their lines and results live here, not in the page, so leaving the tab
+     * mid-answer never leaves "Searching…" behind (a page's own scope would be cancelled with it).
+     */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     /** When the last add went in: a second tap on the same plus or Add counts once (M1). */
     var addedAt = 0L
 
@@ -133,6 +146,7 @@ object AddForm {
         steamPics = emptyList()
         steamFor = ""
         asked++
+        steamAsked++
     }
 }
 
@@ -187,7 +201,7 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
             f.qMsg = if (Games.rawgKey.isEmpty()) Add.NO_KEY else Add.SEARCHING
             f.hits = emptyList()
             val n = ++f.asked
-            if (Games.rawgKey.isNotEmpty()) scope.launch {
+            if (Games.rawgKey.isNotEmpty()) f.scope.launch {
                 val r = Add.search(Games.rawgKey, q)
                 if (n == f.asked) when (r) {
                     is Add.Found.Hits -> { f.hits = r.hits; f.qMsg = Add.HITS }
@@ -240,15 +254,18 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
                             fill(h)
                             scope.launch { titleAt.bringIntoView() }
                         }) { h ->
-                            Crumbs.tap("add plus", "add")
-                            fill(h)
-                            add()
+                            // a second tap on a plus mustn't fill the form that add just cleared (M1)
+                            if (now() - f.addedAt >= 800) {
+                                Crumbs.tap("add plus", "add")
+                                fill(h)
+                                add()
+                            }
                         }
                         Field(c, "title", "Title", "", hint = "Persona 6", modifier = Modifier.bringIntoViewRequester(titleAt))
                         Field(c, "desc", "Why you want it — one line", "", hint = "Turn-based, long, social links")
                     }
                     2 -> LookStep(c)
-                    else -> DetailsStep(c, now)
+                    else -> DetailsStep(c, now, zone)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -393,17 +410,18 @@ private fun LookStep(c: Ctx) {
         f.fMsg = "Image ready — ${up.w}px wide, ${up.kb} KB" + (if (up.colour != null) ", colour taken from the art." else "")
     }
     Label("Colour")
-    Swatches(c)
+    // the web's Add has no "from the art" swatch: the colour comes from the picture you upload
+    Swatches(c, auto = false)
 }
 
 /** Step 3 (`.astep[data-s=3]`): the date, hours, Competitive, how sure, where it is, platforms, genres, Steam, hype. */
 @Composable
-private fun DetailsStep(c: Ctx, now: () -> Long) {
+private fun DetailsStep(c: Ctx, now: () -> Long, zone: ZoneId) {
     val f = AddForm
     val d = f.d
     Label("Release date")
     // Add keeps the web's raw values: no certainty follows the date here (1-add trap 10)
-    DatePick(d.str("date"), Edit.today(now(), ZoneId.systemDefault()).toEpochDay()) { v -> f.d = f.d.set("date", JsonPrimitive(v)) }
+    DatePick(d.str("date"), Edit.today(now(), zone).toEpochDay()) { v -> f.d = f.d.set("date", JsonPrimitive(v)) }
     val comp = Backup.truthy(d["comp"])
     Field(c, "hours", "Hours to beat", "", hint = "80", number = true, enabled = !comp)
     Toggles(COMP, { comp }, icon = { "qb:comp" }) {
@@ -432,20 +450,24 @@ private fun DetailsStep(c: Ctx, now: () -> Long) {
 private fun SteamBox(c: Ctx) {
     val f = AddForm
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     Field(c, "steam", "Steam link or app ID", "", hint = "https://store.steampowered.com/app/1687950/")
     EBtn("Find art on Steam", Kind.Plain) {
         val id = Add.steamId(f.d.typed("steam", ""))
-        if (id == null) {
+        val app = id?.toLongOrNull()
+        if (id == null || app == null) {
             f.steamMsg = Add.STEAM_BAD
             return@EBtn
         }
         f.steamMsg = Add.STEAM_ASK
         f.steamPics = emptyList()
-        scope.launch {
-            val cc = Art.cc(c.lib, java.util.TimeZone.getDefault().id, java.util.Locale.getDefault().country)
-            var pics = Add.steamPics(ArtNet.stores("Steam app $id", id.toLong(), cc, Art.psCC(c.lib, cc), false, listOf("st")))
-            if (pics.isEmpty()) pics = steamGuess(ctx, id)
+        val n = ++f.steamAsked
+        val lib = c.lib
+        f.scope.launch {
+            val cc = Art.cc(lib, java.util.TimeZone.getDefault().id, java.util.Locale.getDefault().country)
+            var pics = Add.steamPics(ArtNet.stores("Steam app $id", app, cc, Art.psCC(lib, cc), false, listOf("st")))
+            if (pics.isEmpty() && n == f.steamAsked) pics = steamGuess(ctx.applicationContext, id)
+            // an older lookup's answer (the link changed, or the game was added meanwhile) is dropped
+            if (n != f.steamAsked) return@launch
             f.steamFor = id
             f.steamPics = pics
             f.steamMsg = if (pics.isEmpty()) Add.steamNone(id) else Add.steamFound(pics.size)
@@ -493,7 +515,8 @@ private suspend fun steamGuess(ctx: android.content.Context, id: String): List<A
         async {
             for (host in Add.STEAM_HOSTS) {
                 val p = Add.guess(id, host, file, label)
-                val r = loader.execute(ImageRequest.Builder(ctx).data(p.u).build())
+                // only its size is wanted: a 4K hero isn't kept decoded in memory (the tiles load their own thumbnail)
+                val r = loader.execute(ImageRequest.Builder(ctx).data(p.u).memoryCachePolicy(CachePolicy.DISABLED).build())
                 if (r is SuccessResult) return@async p.copy(w = r.image.width, h = r.image.height)
             }
             null
@@ -509,6 +532,7 @@ private suspend fun steamGuess(ctx: android.content.Context, id: String): List<A
 @Composable
 private fun Preview(d: Edit.Draft, calm: Boolean, modifier: Modifier) {
     val title = Add.title(d)
+    val year = Edit.today(LocalNow.current(), ZoneId.systemDefault()).year
     val pic = d.typed("img", "").trim().ifEmpty { d.str("img") }.ifEmpty { d.str("bg") }
     val shape = RoundedCornerShape(26.dp)
     val line2 = Pn.line2
@@ -550,7 +574,7 @@ private fun Preview(d: Edit.Draft, calm: Boolean, modifier: Modifier) {
             val why = d.typed("desc", "").trim().ifEmpty { "Add a one-line reason you want it." }
             val date = d.str("date")
             BasicText(
-                why + (if (date.isNotEmpty()) "\n\nOut " + shortDay(date) else ""),
+                why + (if (date.isNotEmpty()) "\n\nOut " + shortDay(date, year) else ""),
                 style = Type.note.copy(fontSize = 13.sp, lineHeight = 19.sp, color = Pn.white.copy(alpha = .86f)),
                 maxLines = 5, overflow = TextOverflow.Ellipsis,
             )
@@ -559,8 +583,8 @@ private fun Preview(d: Edit.Draft, calm: Boolean, modifier: Modifier) {
 }
 
 /** `shortDate`: "13 Sep", with a two-digit year when it isn't this one ("13 Sep 26"). */
-private fun shortDay(s: String): String {
+private fun shortDay(s: String, thisYear: Int): String {
     val d = runCatching { LocalDate.parse(s.take(10)) }.getOrNull() ?: return s
-    val y = if (d.year != LocalDate.now().year) " " + (d.year % 100).toString().padStart(2, '0') else ""
+    val y = if (d.year != thisYear) " " + (d.year % 100).toString().padStart(2, '0') else ""
     return "${d.dayOfMonth} ${MONTHS[d.monthValue - 1]}$y"
 }

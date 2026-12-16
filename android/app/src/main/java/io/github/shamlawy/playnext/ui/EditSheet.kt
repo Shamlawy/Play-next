@@ -642,7 +642,7 @@ private fun MonthGrid(picked: Int, off: (Int) -> Boolean, pick: (Int) -> Unit) {
 @Composable
 internal fun PlatGroup(c: Ctx) {
     val list = c.d.str("platforms")
-    Toggles(PLAT_ITEMS, { Edit.has(list, it) }, icon = { n -> Plat.of(n)?.first?.takeIf { it != "io" }?.let { "plat:$it" } }) { n -> c.set(c.d.set("platforms", JsonPrimitive(Edit.toggle(c.d.str("platforms"), n)))) }
+    Toggles(PLAT_ITEMS, { Edit.has(list, it) }, icon = { n -> Plat.of(n)?.first?.takeIf { it != "io" }?.let { "plat:$it" } }) { n -> c.set(c.cur().set("platforms", JsonPrimitive(Edit.toggle(c.cur().str("platforms"), n)))) }
 }
 
 private val PLAT_ITEMS = Web.PLATS.map { it to it }
@@ -652,7 +652,7 @@ internal fun GenreGroup(c: Ctx) {
     val list = c.d.str("genres")
     for ((head, names) in GENRE_ITEMS) {
         Label(head)
-        Toggles(names, { Edit.has(list, it) }) { n -> c.set(c.d.set("genres", JsonPrimitive(Edit.toggle(c.d.str("genres"), n)))) }
+        Toggles(names, { Edit.has(list, it) }) { n -> c.set(c.cur().set("genres", JsonPrimitive(Edit.toggle(c.cur().str("genres"), n)))) }
     }
 }
 
@@ -837,31 +837,33 @@ private fun CoverGroup(c: Ctx) {
 /** The colour row (`swatchRow`): the palette round the colour wheel, greys last; a pick is yours (`colourHand`). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Swatches(c: Ctx) {
+internal fun Swatches(c: Ctx, auto: Boolean = true) {
     val cur = Game.hex(c.d.str("colour"))
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val now by rememberUpdatedState(c)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        // ✨ first: back to the art's colour, read now from the cover the form has (v294)
-        val auto = Art.colourAuto(c.d.g)
-        Box(
-            Modifier.size(Pn.touch).clickable(role = Role.RadioButton) {
-                Sounds.play(Sfx.Tap)
-                val src = Art.autoSrc(now.g, now.cur())
-                now.set(now.cur().setAll(mapOf("colourHand" to JsonPrimitive(false), "colourOf" to JsonPrimitive(""))))
-                scope.launch {
-                    val col = EditPics.colour(ctx, src)
-                    // only while it's still the same picture and no swatch was picked meanwhile
-                    if (Art.autoSrc(now.g, now.cur()) == src && !Backup.truthy(now.cur()["colourHand"])) now.set(now.cur().setAll(Art.autoColour(src, col)))
-                }
-            }.semantics { selected = auto; contentDescription = "Colour from the game's art" },
-            contentAlignment = Alignment.Center,
-        ) {
+        // ✨ first: back to the art's colour, read now from the cover the form has (v294); Add has none
+        if (auto) {
+            val fromArt = Art.colourAuto(c.d.g)
             Box(
-                Modifier.size(34.dp).background(Pn.card, Pn.pill).then(if (auto) Modifier.border(3.dp, Pn.ice, Pn.pill) else Modifier.border(1.dp, Pn.line2, Pn.pill)),
+                Modifier.size(Pn.touch).clickable(role = Role.RadioButton) {
+                    Sounds.play(Sfx.Tap)
+                    val src = Art.autoSrc(now.g, now.cur())
+                    now.set(now.cur().setAll(mapOf("colourHand" to JsonPrimitive(false), "colourOf" to JsonPrimitive(""))))
+                    scope.launch {
+                        val col = EditPics.colour(ctx, src)
+                        // only while it's still the same picture and no swatch was picked meanwhile
+                        if (Art.autoSrc(now.g, now.cur()) == src && !Backup.truthy(now.cur()["colourHand"])) now.set(now.cur().setAll(Art.autoColour(src, col)))
+                    }
+                }.semantics { selected = fromArt; contentDescription = "Colour from the game's art" },
                 contentAlignment = Alignment.Center,
-            ) { PnIcon("ui:spark", LocalLook.current.volt, 18.dp, null) }
+            ) {
+                Box(
+                    Modifier.size(34.dp).background(Pn.card, Pn.pill).then(if (fromArt) Modifier.border(3.dp, Pn.ice, Pn.pill) else Modifier.border(1.dp, Pn.line2, Pn.pill)),
+                    contentAlignment = Alignment.Center,
+                ) { PnIcon("ui:spark", LocalLook.current.volt, 18.dp, null) }
+            }
         }
         for (col in Edit.PALETTE_ROW) {
             val h = Edit.hex(col)
