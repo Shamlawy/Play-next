@@ -2,7 +2,6 @@ package io.github.shamlawy.playnext.ui
 
 import android.app.Application
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,7 +32,6 @@ import io.github.shamlawy.playnext.data.Add
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.Shuffler
 import io.github.shamlawy.playnext.data.Library
-import io.github.shamlawy.playnext.kit.Shared
 import io.github.shamlawy.playnext.update.Updater
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -227,9 +225,10 @@ class ScreensTest {
     @Test fun addDetails412() = filled(3).let { shot("add-details", 412, content = tab("add")) }
     @Test fun addDetails859() = filled(3).let { shot("add-details", 859, content = tab("add")) }
 
-    /** A Steam link shared into the app: Add names the game it points at. */
-    @Test fun shared412() = shot("shared", 412) {
-        CompositionLocalProvider(LocalShared provides Shared("Lantern Hollow", 123450)) { tab("add")() }
+    /** Something shared whose game wasn't sure: its name in Add's search, searched. */
+    @Test fun shared412() {
+        AddForm.ask = "Lantern Hollow"
+        shot("shared", 412, content = tab("add"))
     }
 
     /** A game's page (Phase 2's New style): the hero, the tilted cover and kicker, the tags, tiles, the main button, Your progress; a game with no box art. A finished one shows no main button yet. */

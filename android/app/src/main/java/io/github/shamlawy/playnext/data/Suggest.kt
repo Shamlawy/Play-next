@@ -25,8 +25,10 @@ class Suggestion(
     val name: String, val why: String, val img: String, val img2: String, val meta: String,
     val who: Who, val st: Long = 0, val tags: List<String> = emptyList(), val desc: String = "",
     @Volatile internal var rawg: JsonObject? = null,
+    /** Discover's own ([Discover]): how strongly it fits you, and the games of yours that led to it. */
+    val sc: Double = 0.0, val from: List<String> = emptyList(),
 ) {
-    enum class Who { Nexi, Steam }
+    enum class Who { Nexi, Steam, Share }
 
     /** What the preview found so far. [failed]: nothing could be reached, so the next look asks again. */
     class Info(val full: JsonObject? = null, val shots: List<String> = emptyList(), val src: String = "", val done: Boolean = false, val failed: Boolean = false)
@@ -58,7 +60,7 @@ object Suggest {
         ((p as? JsonObject)?.get("platform") as? JsonObject)?.get("name")?.let(Backup::str)?.ifEmpty { null }
     }
 
-    private class Got<T>(val v: T?, val failed: Boolean)
+    internal class Got<T>(val v: T?, val failed: Boolean)
 
     /** The calls themselves: one left waiting past its limit ends here on its own. */
     private val calls = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -67,7 +69,7 @@ object Suggest {
      * One lookup with its own time limit: one that never answers mustn't leave the card on "Getting…" for good (v250).
      * The call runs apart, because a blocking one can't be stopped half-way: past the limit only the wait ends.
      */
-    private suspend fun <T> lim(ms: Long, f: suspend () -> T?): Got<T> = try {
+    internal suspend fun <T> lim(ms: Long, f: suspend () -> T?): Got<T> = try {
         val call = calls.async { f() }
         Got(withTimeout(ms) { call.await() }, false)
     } catch (e: TimeoutCancellationException) {

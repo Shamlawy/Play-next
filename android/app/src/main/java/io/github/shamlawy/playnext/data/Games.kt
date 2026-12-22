@@ -137,6 +137,7 @@ object Games {
                 Reporter.secrets = emptyList()
                 Reporter.lib = ""
                 _state.value = State.NoCode
+                Discover.drop()
             }
         }
     }
