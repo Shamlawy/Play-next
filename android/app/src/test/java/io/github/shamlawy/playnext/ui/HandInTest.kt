@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.shamlawy.playnext.Store
+import io.github.shamlawy.playnext.data.ArtNet
 import io.github.shamlawy.playnext.data.Discover
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.Kept
@@ -66,6 +67,7 @@ class HandInTest {
 
     private fun key(v: String) = Games::class.java.getDeclaredField("rawg").apply { isAccessible = true }.set(Games, v)
 
+    private val realArt = ArtNet.get
     private var nav by mutableStateOf(Nav())
     private var handed by mutableStateOf<Handed?>(null)
     private lateinit var view: View
@@ -81,6 +83,8 @@ class HandInTest {
         Games.clock = { now }
         Games.zone = { ZoneId.of("UTC") }
         Screenshots.stores = { _, _, _, _ -> Json.parseToJsonElement("""{"ok":true,"found":{},"pics":[]}""").jsonObject }
+        Screenshots.rawgGet = { 200 to """{"results":[]}""" }
+        ArtNet.get = { 200 to """{"results":[]}""" }
         Similar.rawgGet = { url ->
             val q = url.toHttpUrl().queryParameter("search")
             200 to if (q == null || "Copper" in q) (if (q != null) """{"results":[$GAME]}""" else GAME) else """{"results":[]}"""
@@ -93,6 +97,7 @@ class HandInTest {
     @After
     fun tearDown() {
         forget()
+        ArtNet.get = realArt
         key("")
         state.value = Games.State.Starting
         Games.clock = System::currentTimeMillis
@@ -200,6 +205,8 @@ class HandInTest {
         val clip = ClipData.newPlainText("", "Moonwell")
         Similar.rawgGet = { 200 to """{"results":[{"id":9,"name":"Moonwell","released":"2025-01-02"}]}""" }
         drag(DragEvent.ACTION_DRAG_STARTED, clip)
+        drag(DragEvent.ACTION_DRAG_ENTERED, clip)
+        drag(DragEvent.ACTION_DRAG_LOCATION, clip)
         assertTrue(drag(DragEvent.ACTION_DROP, clip))
         waitFor("the preview is over the note") { deck() && has("In your library") }
         rule.mainClock.advanceTimeBy(500)
