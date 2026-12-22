@@ -98,7 +98,7 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        // the reader is 11 MB of native code for each kind of phone, 4.4 MB packed: packed in the download, as the owner was told
+        // the reader is 11 MB of native code for each kind of phone, 4.4 MB packed: packed in the download
         jniLibs.useLegacyPackaging = true
     }
 

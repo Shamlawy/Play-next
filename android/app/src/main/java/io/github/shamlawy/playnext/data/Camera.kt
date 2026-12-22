@@ -1,5 +1,6 @@
 package io.github.shamlawy.playnext.data
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlin.math.abs
@@ -141,6 +142,7 @@ class BoxText(val names: List<String>, val lead: Int, val words: Set<String>, va
 }
 
 /** A game the camera might be looking at: one of yours ([mine]) or RAWG's. [pop]: how many RAWG players have it. */
+@Immutable
 class Spot internal constructor(val id: String, val name: String, val pop: Long, val mine: Boolean, make: () -> Suggestion) {
     /** One card for as long as the game is in sight: the preview keeps what it looked up. */
     val card by lazy(make)
@@ -224,6 +226,7 @@ class Sight(private val lib: () -> Library?, private val key: () -> Boolean) {
     class Look(val hold: Boolean, val strip: Strip?, val sure: Suggestion? = null)
 
     /** Not sure: up to three games, the name read (for Add's search), whether only your own games could be matched, and whether this opening has looked up all it may. */
+    @Immutable
     class Strip(val picks: List<Spot>, val typed: String, val alone: Boolean, val spent: Boolean = false)
 
     private val cache = HashMap<String, List<Spot>>()
