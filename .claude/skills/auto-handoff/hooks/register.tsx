@@ -13,9 +13,9 @@ const done = atom({ plugin: 'auto-handoff', key: 'done' } as const, false)
 const STEPS = [
   '1. Record what this chat learned that the next one should know (node tools/learn.mjs add --kind=mistake|idea --anchors=… "…"), then make sure every change, docs/LESSONS.md included, is committed and pushed (say so plainly if something can\'t be).',
   '2. Write a handoff note (under 300 words) for the new chat, its first line "Handoff note from an earlier chat" (so the new chat\'s mods know these are not the person\'s words): the goal, what is done (commits, APP_V), what is left next, open questions, the branch, and gotchas learned in this chat. Don\'t repeat what CLAUDE.md already says.',
-  // create_session has no effort field, so a new chat opened at the app's default (high) though this one ran at
-  // xhigh (the owner, Oct 27); a first message of /effort <level> sets it there (tested: "Set effort level to xhigh")
-  '3. Start the new cloud session at this chat\'s effort: read this chat\'s level with the claude-code-remote get_session tool (no session_id; session_context.effort_level, else external_metadata.effort_level; xhigh when neither is set, the person\'s usual), then create_session with source_url = this repo\'s GitHub URL, title starting "Play next · ", prompt = "/effort <that level>" and nothing else, then send_message to the new session_id with the handoff note.',
+  // A new chat opens at the app's default effort unless told (the owner, Oct 27: a handoff from xhigh opened at
+  // high). create_session has an `effort` field since Dec 2026, and refuses a prompt that starts with "/".
+  '3. Start the new cloud session at this chat\'s effort: read this chat\'s level with the claude-code-remote get_session tool (no session_id; session_context.effort_level, else external_metadata.effort_level; xhigh when neither is set, the person\'s usual), then create_session with source_url = this repo\'s GitHub URL, title starting "Play next · ", effort = that level (the person\'s standing request) and prompt = the handoff note (never one starting with "/": it is refused). If it refuses the effort, create it without and say so in the summary.',
   '4. End with the new chat\'s title and a 2-line summary, and say this chat can be left now.',
   'If create_session is not available, give the note as one block they can paste into a new chat.',
 ].join('\n')
