@@ -92,7 +92,9 @@ import androidx.compose.ui.unit.dp
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.Game
 import kotlinx.coroutines.delay
+import io.github.shamlawy.playnext.data.Add
 import io.github.shamlawy.playnext.data.Edit
+import io.github.shamlawy.playnext.data.HandOver
 import io.github.shamlawy.playnext.data.Drift
 import io.github.shamlawy.playnext.data.Queue
 import io.github.shamlawy.playnext.data.Rank
@@ -100,6 +102,7 @@ import io.github.shamlawy.playnext.data.Score
 import io.github.shamlawy.playnext.data.Strip
 import kotlinx.coroutines.launch
 import io.github.shamlawy.playnext.gen.Web
+import io.github.shamlawy.playnext.kit.Handed
 import io.github.shamlawy.playnext.kit.Sfx
 import io.github.shamlawy.playnext.kit.Sounds
 import io.github.shamlawy.playnext.report.Crumbs
@@ -122,7 +125,7 @@ val RAIL_OUT = RAIL_W + 12.dp
  * the views, with two the tabs. Pages, the rail and the sheets end above the taskbar ([Taskbar]). Switching tabs plays your Switching tabs choice (the slash by default), never when calm.
  */
 @Composable
-fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold() }, go: (Nav) -> Unit) {
+fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold() }, handed: Handed? = null, handedIn: () -> Unit = {}, go: (Nav) -> Unit) {
     val holder = rememberSaveableStateHolder()
     val clock = LocalNow.current
     // each open step's place (Settings, game pages) by its Nav.key, and which keys it holds: saved too, so a step closed
@@ -262,6 +265,40 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             step(nav.open(Deck.put(l, i)))
         }
     }
+    // something shared (it waits for your games) or dropped: looked up, then its preview, over wherever you are
+    val note = { t: String -> edited = PageToast(t, (edited?.n ?: 0) + 1) }
+    val take = { h: Handed, drop: Boolean ->
+        // a share still kept is over: this one takes its place, or there's nothing to look up
+        val go = games is Games.State.Ready && h.all.isNotEmpty()
+        if (drop || !go) handedIn()
+        if (go) HandIn.start(h, Games.rawgKey, drop) else note(if (games !is Games.State.Ready) io.github.shamlawy.playnext.data.Suggest.NO_GAMES else NO_GAME)
+    }
+    LaunchedEffect(handed, games) {
+        val h = handed ?: return@LaunchedEffect
+        if (games is Games.State.Starting || games is Games.State.Fetching && (games.why == null || games.checking)) return@LaunchedEffect
+        // kept until its game is found (below): Android may close the app half-way
+        if (HandIn.on != h) take(h, false)
+    }
+    val got = HandIn.out
+    LaunchedEffect(got) {
+        val o = got ?: return@LaunchedEffect
+        HandIn.taken()
+        handedIn()
+        // on Add its search can still find a share (or say why not); anywhere else it only says so
+        val ask = { name: String?, said: String ->
+            if (!o.drop && name != null && nav.tab == "add") AddForm.ask = name
+            else note(if (name != null && Games.rawgKey.isEmpty()) Add.NO_KEY else said)
+        }
+        when (val r = o.r) {
+            is HandOver.Result.Found -> {
+                Sounds.play(Sfx.Open)
+                openDeck(listOf(r.x), 0)
+            }
+            is HandOver.Result.Unsure -> ask(r.name, NO_GAME)
+            is HandOver.Result.Offline -> ask(r.name, "Couldn't look that up: no answer. Try again in a moment.")
+            HandOver.Result.Nameless -> note(NO_GAME)
+        }
+    }
     val openGLists by rememberUpdatedState { id: String -> step(nav.open("glists:$id")) }
     val openWhy by rememberUpdatedState { id: String -> step(nav.open("why:$id")) }
     val openCard by rememberUpdatedState { id: String -> step(nav.open("card:$id")) }
@@ -314,7 +351,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
     // what's under a fully grown game page stops drawing; its loops (Home's orb) hold still too
     val coveredNow = remember { { covered } }
     CompositionLocalProvider(LocalSwipeGuard provides guard, LocalOpenGame provides opener, LocalEditActs provides editActs, LocalCustomise provides customiser, LocalRailAt provides rail, LocalHomeActs provides homeActs, LocalCovered provides coveredNow) {
-        BoxWithConstraints(Modifier.fillMaxSize().swipes(guard, { down[0] = it }) { two, dir -> swipe(two, dir) }.watchFinger(nx, rail.shown, calm, nxScope)) {
+        BoxWithConstraints(Modifier.fillMaxSize().takesDrops { h -> take(h ?: Handed("", ""), true) }.swipes(guard, { down[0] = it }) { two, dir -> swipe(two, dir) }.watchFinger(nx, rail.shown, calm, nxScope)) {
             val w = maxWidth
             val wide = w >= RAIL_FROM
             // the room kept for Samsung's taskbar at the foot (Settings › Taskbar room)
@@ -643,8 +680,9 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
                 if (o == null) LaunchedEffect(Unit) { step(nav.closeAt(dk)) }
                 else key(o) {
                     PreviewDeck(o, scLib, clock, close = { step(nav.closeAt(dk)) }, say = { t -> edited = PageToast(t, (edited?.n ?: 0) + 1) }) { id ->
-                        // the deck and the Similar sheet under it close, then the game's page opens (as from that sheet)
-                        step(nav.closeAt(if (sc >= 0 && sc == dk - 1) sc else dk))
+                        // the deck and the Similar sheet under it close, then the game's page opens (as from that sheet); a
+                        // dropped link's deck can lie over any sheet, and a note half typed there stays
+                        step(nav.closeAt(if (sc >= 0 && sc == dk - 1 && nav.stack[sc].startsWith("similar:")) sc else dk))
                         nxScope.launch { delay(320); opener(id, null) }
                     }
                 }
@@ -724,6 +762,8 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             }
             // Pick for me's reveal: over everything, the rail too (`#pnrev`, z 90)
             PickReveal(calm) { id -> openPicked(id) }
+            // the sign that a drop lands here, and that its game is being found
+            HandInVeil(calm)
             }
         }
     }
@@ -734,6 +774,9 @@ private class Launch(val key: String, val tap: Offset, val from: FlyFrom?)
 
 /** How long a change of what's open keeps the next tap off (Android's own double-tap window is 300ms). */
 private const val SETTLE_MS = 250L
+
+/** `shOpen`'s line when nothing in a share or a drop names a game. */
+private const val NO_GAME = "I couldn't tell which game that is"
 
 /** The tabs in the web app's order (`TABS`), for the swipes and the slide's direction. */
 private val TAB_ORDER = Web.TABS.map { it.key }

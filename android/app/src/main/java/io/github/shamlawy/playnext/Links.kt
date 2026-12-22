@@ -1,7 +1,7 @@
 package io.github.shamlawy.playnext
 
 import android.content.Intent
-import io.github.shamlawy.playnext.kit.SharedName
+import io.github.shamlawy.playnext.kit.Handed
 import io.github.shamlawy.playnext.ui.Route
 import java.net.URI
 import java.net.URLDecoder
@@ -47,13 +47,14 @@ object Links {
         }
     }
 
-    /** Something shared into the app (Android's share sheet, the web's share target): Add, with the game it names. */
+    /** Something shared into the app (Android's share sheet, the web's share target): Add, and the preview of the game it names (ui/HandIn.kt). */
     fun shared(intent: Intent?): Route? {
         if (intent?.action != Intent.ACTION_SEND || intent.type?.startsWith("text/") != true) return null
         // styled text (a SpannableString) comes as a CharSequence, which getStringExtra reads as nothing
         fun text(key: String) = intent.getCharSequenceExtra(key)?.toString()
-        val s = SharedName.of(text(Intent.EXTRA_SUBJECT) ?: text(Intent.EXTRA_TITLE), text(Intent.EXTRA_TEXT))
-        return Route.Add(s)
+        // the first that says something: an app can send an empty subject beside a real title
+        val title = listOf(Intent.EXTRA_SUBJECT, Intent.EXTRA_TITLE).firstNotNullOfOrNull { k -> text(k)?.takeIf { it.isNotBlank() } }
+        return Route.Add(Handed.of(title, text(Intent.EXTRA_TEXT)))
     }
 
     /**
