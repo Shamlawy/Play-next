@@ -26,6 +26,7 @@ import io.github.shamlawy.playnext.data.Screenshots
 import io.github.shamlawy.playnext.data.Similar
 import io.github.shamlawy.playnext.data.Suggest
 import io.github.shamlawy.playnext.kit.Handed
+import io.github.shamlawy.playnext.report.Reporter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -71,6 +72,9 @@ class HandInTest {
     @Before
     fun setUp() {
         Store.init(ApplicationProvider.getApplicationContext())
+        // a drop files its shape: nothing leaves the test
+        Reporter.init(ApplicationProvider.getApplicationContext())
+        Reporter.send = { true }
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         forget()
         Games.clock = { now }
