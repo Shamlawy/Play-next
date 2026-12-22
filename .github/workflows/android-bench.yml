@@ -54,6 +54,14 @@ jobs:
               || echo "::notice::sdkmanager couldn't preinstall platform 37.0 / build-tools 37.0.0; Gradle will fetch them"
           fi
           exit 0
+      # a plugin that "was not found" is nearly always a download miss (twice in one day, Dec 22): ask again before the real
+      # build, which stays a single try, so its own failures still fail
+      - name: "Gradle's plugins (asked again when a download misses)"
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3 4; do ./gradlew help -q && exit 0; echo "::notice::try $i missed"; sleep $((i * 15)); done
+          exit 1
       - name: "Build this PR's app and the benchmark"
         working-directory: android
         run: |

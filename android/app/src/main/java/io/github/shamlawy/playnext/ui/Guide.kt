@@ -35,6 +35,7 @@ import io.github.shamlawy.playnext.data.Library
 import io.github.shamlawy.playnext.data.Prices
 import io.github.shamlawy.playnext.data.Queue
 import io.github.shamlawy.playnext.data.Rank
+import io.github.shamlawy.playnext.data.Reviews
 import io.github.shamlawy.playnext.report.Reporter
 import io.github.shamlawy.playnext.update.WhatsNew
 import kotlinx.coroutines.launch
@@ -90,9 +91,10 @@ internal object Guide {
     /**
      * The words Show me knows; `home` (every block before android-v33) shows no button, it was never a place to test;
      * `top` is Home's own top (Phase 3, android-v46), a place to test now; `reel` plays the opening reel where you are
-     * (android-v53, [Reel.replay]); `add` is the Add tab (Phase 4, android-v57).
+     * (android-v53, [Reel.replay]); `add` is the Add tab (Phase 4, android-v57); `similar` opens the Similar sheet of
+     * a game on Steam, so both kinds of picks show (android-v60).
      */
-    private val PLACES = setOf("queue", "card:out", "flip", "settings", "probe", "news", "top", "reel", "add")
+    private val PLACES = setOf("queue", "card:out", "flip", "settings", "probe", "news", "top", "reel", "add", "similar")
     private val GAMES = setOf("playing", "about", "unplayed", "priced", "next")
 
     /** A `go` whatsnew.txt may use (ReleaseFeedTest holds every new block to it). */
@@ -143,6 +145,10 @@ internal object Guide {
             e.go == "settings" -> here.open("settings")
             e.go == "probe" -> here.open("probe")
             e.go == "news" -> here.open("news:0")
+            e.go == "similar" && lib != null -> {
+                val rk = Rank(lib, now, zone)
+                (rk.onDeck(12).firstOrNull { Reviews.stId(it) != 0L } ?: lib.games.firstOrNull { Reviews.stId(it) != 0L } ?: game(lib, "next", now, zone))?.let { queue.open("similar:" + it.id) } ?: queue
+            }
             e.go.startsWith("game:") && lib != null -> game(lib, e.go.removePrefix("game:"), now, zone)?.let { queue.open("game:" + it.id) } ?: queue
             (e.go == "card:out" || e.go == "flip") && lib != null && pick != null -> {
                 // the Queue as it shows (rememberQueueView): without the practice deletes, in the practice order

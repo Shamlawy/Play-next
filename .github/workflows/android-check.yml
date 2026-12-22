@@ -112,6 +112,14 @@ jobs:
           npm i --no-save playwright@1.56.1
           npx playwright install --with-deps chromium
           node tools/golden.mjs
+      # a plugin that "was not found" is nearly always a download miss (twice in one day, Dec 22): ask again before the real
+      # build, which stays a single try, so its own failures still fail
+      - name: "Gradle's plugins (asked again when a download misses)"
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3 4; do ./gradlew help -q && exit 0; echo "::notice::try $i missed"; sleep $((i * 15)); done
+          exit 1
       - name: "Unit tests, screenshots, lint and the release build"
         env:
           PN_GOLDEN: required

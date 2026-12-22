@@ -692,7 +692,7 @@ private fun Modifier.dashedPill(c: Color): Modifier = drawBehind {
 
 /** The platforms in one pill (`.pfms`, v226/v228): each family's logo with its version raised beside it, a line between. */
 @Composable
-private fun PlatPill(chips: List<Plat.Chip>) {
+internal fun PlatPill(chips: List<Plat.Chip>) {
     val small = Type.body.copy(fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.01).em).fixed()
     Row(
         Modifier.height(32.dp).background(Pn.card, Pn.pill).border(1.dp, Pn.line, Pn.pill).padding(horizontal = 4.dp)

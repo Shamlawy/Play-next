@@ -256,6 +256,11 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
     val openHours by rememberUpdatedState { id: String -> step(nav.open("hours:$id")) }
     val openPrices by rememberUpdatedState { id: String -> step(nav.open("prices:$id")) }
     val openSimilar by rememberUpdatedState { id: String -> step(nav.open("similar:$id")) }
+    val openDeck by rememberUpdatedState { l: List<io.github.shamlawy.playnext.data.Suggestion>, i: Int ->
+        if (l.isNotEmpty()) {
+            step(nav.open(Deck.put(l, i)))
+        }
+    }
     val openGLists by rememberUpdatedState { id: String -> step(nav.open("glists:$id")) }
     val openWhy by rememberUpdatedState { id: String -> step(nav.open("why:$id")) }
     val openCard by rememberUpdatedState { id: String -> step(nav.open("card:$id")) }
@@ -267,6 +272,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             hours = { id -> openHours(id) },
             prices = { id -> openPrices(id) },
             similar = { id -> openSimilar(id) },
+            preview = { l, i -> openDeck(l, i) },
             lists = { id -> openGLists(id) },
             why = { id -> openWhy(id) },
             card = { id -> openCard(id) },
@@ -625,6 +631,20 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
                                 edited = PageToast("Note saved — it'll be here next time", (edited?.n ?: 0) + 1)
                             }
                         }
+                    }
+                }
+            }
+            // the preview deck, over the sheet its cards are on
+            val dk = nav.stack.indexOfLast { it.startsWith("deck:") }
+            if (dk >= 0 && dk > at && dk > s && dk > ed && dk > sc && scLib != null) {
+                val o = Deck.of(nav.stack[dk])
+                // Android closed the app in the background: the list went with it
+                if (o == null) LaunchedEffect(Unit) { step(nav.closeAt(dk)) }
+                else key(o) {
+                    PreviewDeck(o, scLib, clock, close = { step(nav.closeAt(dk)) }, say = { t -> edited = PageToast(t, (edited?.n ?: 0) + 1) }) { id ->
+                        // the deck and the Similar sheet under it close, then the game's page opens (as from that sheet)
+                        step(nav.closeAt(if (sc >= 0 && sc == dk - 1) sc else dk))
+                        nxScope.launch { delay(320); opener(id, null) }
                     }
                 }
             }

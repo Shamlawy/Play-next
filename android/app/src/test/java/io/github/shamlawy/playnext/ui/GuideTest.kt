@@ -163,7 +163,8 @@ class GuideTest {
         rule.mainClock.advanceTimeBy(600)
         assertTrue(has("Try it · v$next"))
 
-        rule.onNodeWithText("Hide").performClick()
+        // a place that's a sheet has the bar folded into its pill already
+        if (has("Hide")) rule.onNodeWithText("Hide").performClick()
         rule.mainClock.advanceTimeBy(400)
         assertFalse("folded into its pill", has("It works"))
         rule.onNodeWithText("Try it · v$next").performClick()
