@@ -212,6 +212,39 @@ class DiscoverTest {
         assertEquals(now, Store.prefs.getLong("dc:at", 0))
     }
 
+    @Test fun aConnectionLostHalfWayKeepsTheOldPicksAndAsksForTheRestAnHourOn() {
+        gather()
+        // the next day: your best game's picks come, then the signal goes
+        Similar.forget()
+        val names = """{"games":[{"name":"Tin Harbour","why":"New"},{"name":"Quiet Orchard","why":"New too"}]}"""
+        Similar.ask = { b -> if ("\"title\":\"Pocket Comet\"" in b) names else throw IOException("gone") }
+        Similar.post = { throw IOException("gone") }
+        Similar.rawgGet = { url -> val q = url.toHttpUrl().queryParameter("search"); if (q == "Tin Harbour") 200 to """{"results":[{"id":77,"name":"$q"}]}""" else throw IOException("gone") }
+        now += 21 * 3_600_000L
+        gather()
+        assertEquals("the old ones stay beside what came", setOf("Paper Atlas", "Velvet Lantern", "Northbound", "Tin Harbour"), picks().map { it.name }.toSet())
+        val c = lib.games.first { it.id == "c" }
+        assertFalse("half an answer isn't whole", Similar.found(lib, c, now)!!.whole)
+        assertNull("nor kept for a month", Similar.found(lib, c, now + 11 * 60_000L))
+        assertEquals("nothing of it is written", 0, (Similar.saved()["sim"] as JsonObject).size)
+        fun due() = Store.prefs.getLong("dc:at", 0) + 20 * 3_600_000L
+        assertEquals("the rest an hour on", now + 3_600_000L, due())
+        repeat(2) { now += 61 * 60_000L; gather() }
+        assertEquals("three times, then the day counts", now + 20 * 3_600_000L, due())
+    }
+
+    @Test fun anotherCodeStartsAnew() {
+        gather()
+        Discover.drop()
+        val end = System.currentTimeMillis() + 5_000
+        while (Kept.read("discover") != null) { assertTrue(System.currentTimeMillis() < end); Thread.sleep(10) }
+        assertEquals(0L, Store.prefs.getLong("dc:at", 0))
+        assertTrue(Discover.first.value)
+        asked.clear()
+        gather()
+        assertEquals("asked for the new games", 4, asked.size)
+    }
+
     @Test fun nothingFoundKeepsTheOldPicks() {
         gather()
         Similar.forget()

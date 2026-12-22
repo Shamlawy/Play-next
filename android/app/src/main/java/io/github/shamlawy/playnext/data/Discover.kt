@@ -13,8 +13,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -43,6 +45,10 @@ object Discover {
 
     /** Nothing could be reached: not asked again sooner than this. */
     private const val RETRY = 15 * 60_000L
+
+    /** Only part of it could: the rest is asked after this, [TRIES] times before the day counts as spent anyway. */
+    private const val REST = 3_600_000L
+    private const val TRIES = 3
     private const val MOST = 24
 
     // ---- the rules, no phone needed ----
@@ -137,7 +143,12 @@ object Discover {
     val news: StateFlow<String?> = _news.asStateFlow()
     fun said() { _news.value = null }
 
+    /** This phone has never gathered: the Add tab says so while the first ones are on their way. */
+    private val _first = MutableStateFlow(true)
+    val first: StateFlow<Boolean> = _first.asStateFlow()
+
     private const val AT = "dc:at"
+    private const val MISS = "dc:miss"
     private const val OFF = "dc:off"
 
     /** Settings › Extra features › Discover, kept on this phone: true = Off, null = as your backup says (`S.dcOff`). */
@@ -161,7 +172,7 @@ object Discover {
 
     /** Once per process: this phone's picks and answers off the disk, then the card follows your games. */
     fun start(ctx: Context) {
-        startedAt = android.os.SystemClock.elapsedRealtime()
+        _first.value = !Store.ready() || !Store.prefs.contains(AT)
         if (Store.ready() && Store.prefs.contains(OFF)) choice.value = Store.prefs.getBoolean(OFF, false)
         scope.launch(Dispatchers.IO) {
             Kept.dir = File(ctx.filesDir, "kept")
@@ -189,13 +200,18 @@ object Discover {
     fun onOpen(ctx: Context) {
         if (!on) return
         val app = ctx.applicationContext
-        val up = android.os.SystemClock.elapsedRealtime() - startedAt
+        // from the first time you open it: a widget or the update check can have started the process long before
+        val t = android.os.SystemClock.elapsedRealtime()
+        if (startedAt == 0L) startedAt = t
+        val up = t - startedAt
         val at = if (Store.ready()) Store.prefs.getLong(AT, 0) else 0
         timer?.cancel()
         timer = scope.launch {
             delay(if (at == 0L) FIRST_EVER else maxOf(AFTER_BACK, AFTER_START - up))
             // never under the opening reel: it waits until you're in
             while (hold()) delay(2_000)
+            // the code may still be on its way in (a new phone)
+            Games.state.first { it is Games.State.Ready }
             // apart from the timer: leaving the app stops one that hasn't begun, never one half-way
             scope.launch { run(app, false) }
         }
@@ -219,9 +235,13 @@ object Discover {
 
     private const val POOL = "discover"
 
+    /** A Similar sheet open on [g] may be asking the same: its answer counts here too. */
+    private suspend fun settled(g: Game) { withTimeoutOrNull(60_000) { Similar.seen.first { !Similar.finding(g) && !Similar.busy(g) } } }
+
     /**
      * `dcRun`: each seed's two asks one after another, the pot's best kept as the new picks. Nothing found keeps the old
-     * ones. The day is only spent once something answered: an offline launch looks again next time (3-critic.md M9).
+     * ones. The day is only spent once everything answered (3-critic.md M9): an offline launch looks again next time, and
+     * a connection lost half-way adds what it found to the old picks and asks for the rest an hour on.
      */
     internal suspend fun gather(force: Boolean, cc: String, key: String, now: () -> Long, zone: ZoneId) {
         val lib = lib() ?: return
@@ -237,29 +257,42 @@ object Discover {
             val from = seeds(lib, rk)
             val pot = Pot(lib)
             var answered = false
+            var missed = false
             for (g in from) {
+                settled(g)
                 Similar.find(lib, rk, g, key, now())
-                Similar.found(lib, g, now())?.let { f ->
-                    // no key and no network reads as an empty "same series": that's no answer
-                    if (f.how == "ai" || f.l.isNotEmpty()) answered = true
+                val f = Similar.found(lib, g, now())
+                if (f == null || !f.whole) missed = true
+                if (f != null) {
+                    if (f.whole || f.l.isNotEmpty()) answered = true
                     f.l.forEachIndexed { j, p -> pot.put(Similar.card(p), g.title, nexi(j)) }
                 }
                 if (Reviews.stId(g) != 0L) {
                     Similar.more(lib, g, cc, now())
-                    Similar.cached(lib, g, now())?.let { l ->
+                    val l = Similar.cached(lib, g, now())
+                    if (l == null) missed = true else {
                         answered = true
                         l.take(8).forEachIndexed { j, x -> pot.put(Similar.card(x, g), g.title, steam(j)) }
                     }
                 }
             }
-            // switched off meanwhile: nothing is shown and nothing said
-            if (!answered || off(lib() ?: lib)) return
-            if (Store.ready()) Store.prefs.edit().putLong(AT, t).apply()
-            val l = pot.top()
-            if (l.isEmpty()) return
-            val old = (pool.value ?: read(lib["dcPool"])).map { it.key }.toSet()
+            // switched off or another code meanwhile: nothing is shown and nothing said
+            val still = lib() ?: return
+            if (!answered || off(still)) return
+            if (Store.ready()) {
+                val n = if (missed) Store.prefs.getInt(MISS, 0) + 1 else 0
+                val again = n in 1 until TRIES
+                Store.prefs.edit().putLong(AT, if (again) t - EVERY + REST else t).putInt(MISS, if (again) n else 0).apply()
+            }
+            _first.value = false
+            val top = pot.top()
+            if (top.isEmpty()) return
+            val was = pool.value ?: read(lib["dcPool"])
+            val old = was.map { it.key }.toSet()
+            val got = top.map { it.key }.toSet()
+            val l = if (missed) (top + was.filter { it.key !in got }).sortedByDescending { it.sc }.take(MOST) else top
             pool.value = l
-            Kept.write(POOL, buildJsonObject { put("t", t); put("l", JsonArray(l.map(::json))) })
+            Kept.write(POOL) { buildJsonObject { put("t", t); put("l", JsonArray(l.map(::json))) } }
             val fresh = l.count { it.key !in old }
             if (fresh >= 3) _news.value = "I found $fresh games you'd probably love, picked from ${from.take(2).joinToString(" and ") { it.title }}. They're on the Add tab."
         } catch (e: CancellationException) {
@@ -272,11 +305,19 @@ object Discover {
         }
     }
 
+    /** "Use a different code": the picks and answers were for the old games; the next ones are gathered anew. Your "not for me" stays. */
+    internal fun drop() {
+        triedAt = 0
+        pool.value = null; _news.value = null; _first.value = true
+        Similar.drop(); Kept.drop()
+        if (Store.ready()) Store.prefs.edit().remove(AT).remove(MISS).apply()
+    }
+
     internal fun forget() {
         timer?.cancel(); watch?.cancel()
-        on = false; triedAt = 0; running.set(false)
+        on = false; triedAt = 0; startedAt = 0; running.set(false); _first.value = true
         pool.value = null; _deal.value = null; _busy.value = false; _news.value = null; choice.value = null
-        if (Store.ready()) Store.prefs.edit().remove(AT).remove(OFF).apply()
+        if (Store.ready()) Store.prefs.edit().remove(AT).remove(MISS).remove(OFF).apply()
     }
 
     /** This phone's picks as if just gathered (tests). */

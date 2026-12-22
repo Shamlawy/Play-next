@@ -37,11 +37,14 @@ DrawnCover.g: Game
 DriftCard.r: Risk
 DropRow.l: QList
 EditSheet.games: State
+ExtraFeaturesCard.lib: Library
 Facts.info: Info
 Facts.lib: Library
 Facts.x: Suggestion
 Fan.covers: List<Game>
+Fan.l: List<Suggestion>
 Fan.t: Animatable<Float, AnimationVector1D>
+FanPic.x: Suggestion
 FarRows.c: Far
 FlyingCover.f: Flight
 FlyingCover.g: Game
@@ -105,6 +108,7 @@ PicBox.g: Game?
 PicBox.pic: Pic
 PickRow.g: Game
 PickRow.q: Queue
+PickedForYou.lib: Library
 Picks.byId: Map<String, Game>
 Picks.lib: Library
 Picks.q: Queue

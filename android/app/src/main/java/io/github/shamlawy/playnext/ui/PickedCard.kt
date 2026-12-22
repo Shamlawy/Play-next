@@ -50,10 +50,11 @@ import io.github.shamlawy.playnext.report.Crumbs
 internal fun PickedForYou(lib: Library) {
     val deal by Discover.deal.collectAsState()
     val busy by Discover.busy.collectAsState()
+    val first by Discover.first.collectAsState()
     val acts = LocalEditActs.current
     val volt = LocalLook.current.volt
     val d = deal
-    if (d == null && !busy) return
+    if (d == null && !(busy && first)) return
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.padding(bottom = 6.dp).fillMaxWidth().clip(shape)

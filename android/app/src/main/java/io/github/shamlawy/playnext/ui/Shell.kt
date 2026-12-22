@@ -247,14 +247,6 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
         // unfolded he says the first step from his seat (folded, the bar alone says it)
         nx.say(Guide.line(e))
     }
-    // Nexi's line once he has gathered new picks (Discover); not over the reel, What's new or a release being tried
-    val found by io.github.shamlawy.playnext.data.Discover.news.collectAsState()
-    LaunchedEffect(found, Reel.up, trying, nav.stack.isEmpty()) {
-        val t = found ?: return@LaunchedEffect
-        if (Reel.up || trying != null || nav.stack.isNotEmpty()) return@LaunchedEffect
-        io.github.shamlawy.playnext.data.Discover.said()
-        nx.say(t)
-    }
     // the line Edit leaves at the foot once it closes ("Saved")
     var edited by remember { mutableStateOf<PageToast?>(null) }
     LaunchedEffect(edited) { val t = edited ?: return@LaunchedEffect; delay(2_400); if (edited === t) edited = null }
@@ -715,6 +707,17 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             // the Game shuffler is his place to stay out of (`html.shuffling #pnbub`)
             if (wide && "shuffle" !in nav.stack) {
                 NexiSeat(nx, spot, seated, w, maxHeight, room, (games as? Games.State.Ready)?.cards?.nexi, prefs, calm)
+                // his line once he has gathered new picks (Discover): it waits until he's on screen to say it, and isn't
+                // said over the reel, a sheet or a release being tried
+                val found by io.github.shamlawy.playnext.data.Discover.news.collectAsState()
+                val free = (seated || spot.hidden) && !Reel.up && trying == null && nav.stack.isEmpty()
+                LaunchedEffect(found, free) {
+                    val t = found
+                    if (t != null && free) {
+                        nx.say(t)
+                        io.github.shamlawy.playnext.data.Discover.said()
+                    }
+                }
             }
             if (wipe && !wiped) {
                 key(nav.tab) { SlashWipe(Web.TABS.firstOrNull { it.key == nav.tab }?.label ?: nav.tab, nav.tab.hashCode()) { wiped = true } }

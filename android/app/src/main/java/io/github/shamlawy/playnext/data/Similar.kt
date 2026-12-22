@@ -226,8 +226,11 @@ object Similar {
     /** One of Nexi's picks as RAWG knows it (`simHit` + `why`): its RAWG id, name, why, picture, release date, genres, Metacritic, and RAWG's whole record ([rawg], what an add is filled from). */
     class Pick(val id: Long, val name: String, val why: String, val img: String, val released: String, val genres: List<String>, val mc: Int, val rawg: JsonObject? = null)
 
-    /** `simFind`'s answer: when, the picks and how they were found ("ai": the helper's names; "series": an old helper, the same series). */
-    class Found(val t: Long, val l: List<Pick>, val how: String)
+    /**
+     * `simFind`'s answer: when, the picks and how they were found ("ai": the helper's names; "series": an old helper, the
+     * same series). Not [whole] when a name couldn't be checked or the helper couldn't be reached: shown, never kept.
+     */
+    class Found(val t: Long, val l: List<Pick>, val how: String, val whole: Boolean = true)
 
     /** This run's answers. A non-empty "ai" one holds 30 days (as the web's `S.simCache3`); any other one [EMPTY_FOR]. */
     private val found = ConcurrentHashMap<String, Found>()
@@ -281,7 +284,7 @@ object Similar {
 
     /** What the sheet shows for [g]: this run's answer, else the backup's `S.simCache3` when it's under 30 days old. */
     fun found(lib: Library, g: Game, now: Long): Found? {
-        found[g.id]?.let { f -> if (now - f.t < (if (f.how == "ai" && f.l.isNotEmpty()) KEEP else EMPTY_FOR)) return f }
+        found[g.id]?.let { f -> if (now - f.t < (if (f.how == "ai" && f.whole && f.l.isNotEmpty()) KEEP else EMPTY_FOR)) return f }
         val c = (lib["simCache3"] as? JsonObject)?.get(g.id) as? JsonObject ?: return null
         val t = Backup.num(c["t"], 0.0, 0.0, 1e15).toLong()
         if (now - t >= KEEP) return null
@@ -312,6 +315,7 @@ object Similar {
         try {
             val mine = lib.games.map { normT(it.title) }.toSet()
             var how = "ai"
+            val missed = java.util.concurrent.atomic.AtomicBoolean(false)
             var names: List<Pair<String, String>> = emptyList()
             try {
                 val j = ask(askBody(lib, rk, g)).let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
@@ -325,6 +329,7 @@ object Similar {
                 // the web's `e.message !== "helper-old" && !(e instanceof TypeError)`: an old helper or no network → the series
                 if (!(e is Recap.HelperError && e.message == "helper-old") && e !is java.io.IOException) throw e
                 how = "series"
+                if (e !is Recap.HelperError) missed.set(true)
             }
             val out: List<Pick> = if (how == "ai") {
                 if (rawgKey.isEmpty()) names.take(10).map { (n, w) -> Pick(0, n, w, "", "", emptyList(), 0) }
@@ -337,6 +342,7 @@ object Similar {
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
+                                    missed.set(true)
                                     null
                                 }
                             }
@@ -356,8 +362,8 @@ object Similar {
                     (r["results"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { normT(Backup.str(it["name"])) !in mine }.take(8).mapNotNull { pick(it, "Same series") }
                 }
             } else emptyList()
-            found[g.id] = Found(now, out, how)
-            if (how == "ai" && out.isNotEmpty()) Kept.answers(::saved)
+            found[g.id] = Found(now, out, how, !missed.get())
+            if (how == "ai" && out.isNotEmpty() && !missed.get()) Kept.answers(::saved)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -397,7 +403,7 @@ object Similar {
 
     /** This run's answers worth keeping, as the web's `simCache3` and `stMore` hold them. */
     internal fun saved(): JsonObject = buildJsonObject {
-        put("sim", JsonObject(found.entries.filter { it.value.how == "ai" && it.value.l.isNotEmpty() }.sortedByDescending { it.value.t }.take(MOST).associate { (id, f) ->
+        put("sim", JsonObject(found.entries.filter { it.value.how == "ai" && it.value.whole && it.value.l.isNotEmpty() }.sortedByDescending { it.value.t }.take(MOST).associate { (id, f) ->
             id to buildJsonObject {
                 put("t", f.t); put("how", f.how)
                 put("l", JsonArray(f.l.map { p -> JsonObject((p.rawg?.let(::hit) ?: JsonObject(mapOf("name" to JsonPrimitive(p.name)))) + ("why" to JsonPrimitive(p.why))) }))
@@ -423,6 +429,9 @@ object Similar {
             mem.putIfAbsent(id, Triple(Backup.num(c["id"], 0.0, 0.0, 1e12).toLong(), t(c), (c["l"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::st) }))
         }
     }
+
+    /** Another library's answers go with it. */
+    internal fun drop() { mem.clear(); found.clear() }
 
     internal fun forget() {
         mem.clear(); busy.clear(); err.clear(); post = realPost
