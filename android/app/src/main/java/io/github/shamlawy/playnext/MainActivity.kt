@@ -16,6 +16,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import io.github.shamlawy.playnext.crash.CrashGuard
 import io.github.shamlawy.playnext.crash.SafeModeActivity
+import io.github.shamlawy.playnext.data.Discover
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.ui.FillIns
 import io.github.shamlawy.playnext.report.FrameGate
@@ -75,6 +76,13 @@ class MainActivity : ComponentActivity() {
         Games.onOpen(applicationContext)
         // a game you added while there was no signal: what couldn't be reached is asked again
         FillIns.again(applicationContext)
+        // Nexi's daily look for games you'd love, a moment from now when one is due
+        Discover.onOpen(applicationContext)
+    }
+
+    override fun onStop() {
+        Discover.onHide()
+        super.onStop()
     }
 
     override fun onResume() {

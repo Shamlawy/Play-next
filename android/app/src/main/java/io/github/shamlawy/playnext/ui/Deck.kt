@@ -385,7 +385,7 @@ internal fun PreviewDeck(o: Deck.Open, lib: Library, now: () -> Long, close: () 
                 ) {
                     if (o.list.size > 1) Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Round("ui:back", "Previous", i > 0) { Crumbs.tap("previous", "game preview"); Sounds.play(Sfx.Tap); look(-1) }
-                        BasicText("${i + 1} of ${o.list.size}", style = DyType.small.copy(fontWeight = FontWeight.Normal))
+                        BasicText("${i + 1} of ${o.list.size}" + (if (x.from.isNotEmpty()) " · picked for you" else ""), style = DyType.small.copy(fontWeight = FontWeight.Normal))
                         Round("ui:back", "Next", i < o.list.lastIndex, turn = 180f) { Crumbs.tap("next", "game preview"); Sounds.play(Sfx.Tap); look(1) }
                     }
                     BasicText(
@@ -397,10 +397,11 @@ internal fun PreviewDeck(o: Deck.Open, lib: Library, now: () -> Long, close: () 
                         val nexi = remember(lib) { Story.nexi(lib) }
                         BasicText(
                             buildAnnotatedString {
-                                // Steam's line starts with its own name already ("Steam players who like…")
-                                val who = if (x.who == Suggestion.Who.Steam) "Steam" else "$nexi:"
+                                // Steam's line starts with its own name already ("Steam players who like…"), unless it fits two of yours ("Fits…")
+                                val own = x.who == Suggestion.Who.Steam && x.why.startsWith("Steam")
+                                val who = if (own) "Steam" else if (x.who == Suggestion.Who.Steam) "Steam:" else "$nexi:"
                                 withStyle(SpanStyle(color = volt, fontWeight = FontWeight.SemiBold)) { append(who) }
-                                append(if (x.who == Suggestion.Who.Steam) x.why.removePrefix("Steam") else " " + x.why)
+                                append(if (own) x.why.removePrefix("Steam") else " " + x.why)
                             },
                             style = DyType.q.copy(fontSize = 13.5.sp, lineHeight = 19.sp, color = Pn.ice),
                             modifier = Modifier.padding(top = 8.dp).fillMaxWidth().background(volt.copy(alpha = .12f), RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp),

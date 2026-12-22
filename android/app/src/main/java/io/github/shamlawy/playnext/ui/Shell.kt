@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -706,6 +707,17 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             // the Game shuffler is his place to stay out of (`html.shuffling #pnbub`)
             if (wide && "shuffle" !in nav.stack) {
                 NexiSeat(nx, spot, seated, w, maxHeight, room, (games as? Games.State.Ready)?.cards?.nexi, prefs, calm)
+                // his line once he has gathered new picks (Discover): it waits until he's on screen to say it, and isn't
+                // said over the reel, a sheet or a release being tried
+                val found by io.github.shamlawy.playnext.data.Discover.news.collectAsState()
+                val free = (seated || spot.hidden) && !Reel.up && trying == null && nav.stack.isEmpty()
+                LaunchedEffect(found, free) {
+                    val t = found
+                    if (t != null && free) {
+                        nx.say(t)
+                        io.github.shamlawy.playnext.data.Discover.said()
+                    }
+                }
             }
             if (wipe && !wiped) {
                 key(nav.tab) { SlashWipe(Web.TABS.firstOrNull { it.key == nav.tab }?.label ?: nav.tab, nav.tab.hashCode()) { wiped = true } }

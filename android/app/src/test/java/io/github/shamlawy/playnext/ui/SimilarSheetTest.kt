@@ -128,13 +128,22 @@ class SimilarSheetTest {
         rule.waitForIdle()
     }
 
+    /**
+     * Until [ok], 50 ms of the test's clock at a time. The clock holds still for each look: on its own a look runs every
+     * animation out (about a second), so the 2.4 s line at the foot could be gone before it was ever checked (L364).
+     */
     private fun waitFor(what: String, ok: () -> Boolean) {
         val end = System.currentTimeMillis() + 5_000
-        while (!ok()) {
-            shadowOf(Looper.getMainLooper()).idle()
-            rule.mainClock.advanceTimeBy(50)
-            assertTrue(what, System.currentTimeMillis() < end)
-            Thread.sleep(20)
+        rule.mainClock.autoAdvance = false
+        try {
+            while (!ok()) {
+                shadowOf(Looper.getMainLooper()).idle()
+                rule.mainClock.advanceTimeBy(50)
+                if (System.currentTimeMillis() >= end) throw AssertionError("$what; on screen: ${texts()}")
+                Thread.sleep(20)
+            }
+        } finally {
+            rule.mainClock.autoAdvance = true
         }
         rule.mainClock.advanceTimeBy(100)
     }
@@ -169,7 +178,7 @@ class SimilarSheetTest {
     @Test fun nexisPicksBetweenYourGamesAndSteams() {
         show(listOf("similar:a"))
         assertTrue(has("Picked by Nexi"))
-        waitFor("Nexi's picks came in; on screen: ${texts()}") { has("Velvet Lantern") }
+        waitFor("Nexi's picks came in") { has("Velvet Lantern") }
         assertEquals("asked once", 1, aiAsked)
         assertTrue(has("Same moody maps"))
         assertFalse("a game you have isn't picked", has("you have it"))
@@ -179,7 +188,7 @@ class SimilarSheetTest {
     @Test fun nexisPicksFailingSaySo() {
         Similar.ask = { throw io.github.shamlawy.playnext.data.Recap.HelperError("The helper said 500") }
         show(listOf("similar:a"))
-        waitFor("the failure is said; on screen: ${texts()}") { has("Couldn't find new ones right now (The helper said 500).") }
+        waitFor("the failure is said") { has("Couldn't find new ones right now (The helper said 500).") }
     }
 
     @Test fun showThemInTheQueueLightsTheLikeTab() {
@@ -225,7 +234,7 @@ class SimilarSheetTest {
         show(listOf("similar:a"))
         waitFor("Steam's picks came in") { said("Add Tactics of the Tide") }
         click("Add Tactics of the Tide")
-        waitFor("it's in the queue; on screen: ${texts()}") { has("Tactics of the Tide is in the queue") }
+        waitFor("it's in the queue") { has("Tactics of the Tide is in the queue") }
         assertEquals(1, added())
         assertEquals("the sheet is still there", listOf("similar:a"), nav.stack)
         waitFor("its card says it's yours") { !said("Add Tactics of the Tide") && !said("Trailer for Tactics of the Tide") }
@@ -250,7 +259,7 @@ class SimilarSheetTest {
         assertTrue(Kept.nope(Similar.key("Northbound")))
         assertEquals("a swipe never opens the preview", listOf("similar:a"), nav.stack)
         swipe("Tactics of the Tide", 1)
-        waitFor("added; on screen: ${texts()}") { has("Tactics of the Tide is in the queue") }
+        waitFor("added") { has("Tactics of the Tide is in the queue") }
         assertEquals(1, added())
         assertTrue("its card is back in its place", has("Tactics of the Tide"))
     }
@@ -283,7 +292,7 @@ class SimilarSheetTest {
         rule.onNode(hasText("Tactics of the Tide") and hasClickAction()).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
         rule.mainClock.advanceTimeBy(800)
         assertEquals(listOf("similar:a", "deck"), nav.stack.map { if (it.startsWith("deck:")) "deck" else it })
-        waitFor("the story landed; on screen: ${texts()}") { has("Every ten turns") }
+        waitFor("the story landed") { has("Every ten turns") }
         rule.mainClock.advanceTimeBy(800)
     }
 
@@ -303,7 +312,7 @@ class SimilarSheetTest {
         assertTrue(Kept.nope(Similar.key("Tactics of the Tide")))
         // the last one added: the deck closes after it, onto the sheet
         rule.onNodeWithText("Add to queue").performClick()
-        waitFor("added; on screen: ${texts()}") { has("Northbound is in the queue") }
+        waitFor("added") { has("Northbound is in the queue") }
         waitFor("the deck closed") { nav.stack == listOf("similar:a") }
         assertEquals(1, added())
     }
@@ -322,7 +331,7 @@ class SimilarSheetTest {
         rule.mainClock.advanceTimeBy(400)
         assertTrue(has("3 of 3") && has("Getting screenshots"))
         gate.countDown()
-        waitFor("its story landed; on screen: ${texts()}") { has("Every ten turns") }
+        waitFor("its story landed") { has("Every ten turns") }
     }
 
     @Test fun thePreviewDeckUnfolded() {

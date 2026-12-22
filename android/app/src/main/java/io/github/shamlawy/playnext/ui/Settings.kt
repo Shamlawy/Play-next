@@ -72,6 +72,7 @@ import androidx.profileinstaller.ProfileVerifier
 import io.github.shamlawy.playnext.BuildConfig
 import io.github.shamlawy.playnext.Store
 import io.github.shamlawy.playnext.data.Add
+import io.github.shamlawy.playnext.data.Discover
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.Library
 import io.github.shamlawy.playnext.data.Practice
@@ -107,6 +108,7 @@ fun SettingsSheet(modifier: Modifier, games: Games.State, wide: Boolean, close: 
         BasicText("Settings", style = Type.sheetTitle, modifier = Modifier.padding(bottom = 2.dp))
         BackupCard(games, askCode)
         (games as? Games.State.Ready)?.let { GamesDatabaseCard(it.lib) }
+        (games as? Games.State.Ready)?.let { ExtraFeaturesCard(it.lib) }
         SoundsCard()
         TaskbarCard(wide)
         ReelCard()
@@ -528,6 +530,31 @@ private fun GamesDatabaseCard(lib: Library) {
 }
 
 private val GENRE_CHOICES = listOf("on" to "On", "off" to "Off")
+
+/**
+ * Settings › Extra features, its first row: Discover (`#s-xdc`), the games Nexi gathers for you once a day. On looks
+ * right away and says how it goes; the web's other extras come with their own phases.
+ */
+@Composable
+private fun ExtraFeaturesCard(lib: Library) {
+    val ctx = LocalContext.current
+    val picked by Discover.picked.collectAsStateWithLifecycle()
+    val busy by Discover.busy.collectAsStateWithLifecycle()
+    val deal by Discover.deal.collectAsStateWithLifecycle()
+    val off = remember(picked, lib) { Discover.off(lib) }
+    Card {
+        BasicText("Extra features", style = Type.head)
+        BasicText("Discover: games picked for you", style = Type.kicker, modifier = Modifier.padding(top = 4.dp))
+        Chips(GENRE_CHOICES, if (off) "off" else "on") { if ((it == "off") != off) Discover.pick(ctx, it == "off") }
+        val n = deal?.list?.size ?: 0
+        BasicText(
+            if (off) "Off: Nexi gathers nothing, and the Add tab shows no picks."
+            else "Once a day Nexi gathers games you'd probably love, from your favourites and what you're playing, and deals them on the Add tab to swipe through. " +
+                if (busy) "He's looking now." else if (n > 0) "$n waiting there now." else "Nothing new right now.",
+            style = Type.note,
+        )
+    }
+}
 
 /**
  * Settings › This build › Opening reel on the web (3-critic.md M7): the 15-second reel when the app opens from cold,
