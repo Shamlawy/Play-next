@@ -353,3 +353,9 @@ go=add
 at=
 say=Adding a game now picks its pictures too: Auto-pick fills the cover, backdrop and logo in one tap, or browse every picture from six places with its size.
 tryIt=Open Add, search a game and tap it, then go to Look. Tap Auto-pick all and watch the three places fill in; a cross takes one out. Then try Browse and choose and pick a 4K backdrop. The game's colour follows its picture by itself.
+
+v=59
+go=add
+at=
+say=A game you add now fills itself in: its box art, backdrop, logo, colour, description, hours, screenshots and Steam's genre tags, all within a few seconds.
+tryIt=Open Add, search a game and tap its plus. Watch its card on the Queue get its real box and colour, then open its page. Settings › Games database has the new Genres from Steam switch.

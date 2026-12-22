@@ -71,7 +71,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.profileinstaller.ProfileVerifier
 import io.github.shamlawy.playnext.BuildConfig
 import io.github.shamlawy.playnext.Store
+import io.github.shamlawy.playnext.data.Add
 import io.github.shamlawy.playnext.data.Games
+import io.github.shamlawy.playnext.data.Library
+import io.github.shamlawy.playnext.data.Practice
+import io.github.shamlawy.playnext.data.SteamTags
 import io.github.shamlawy.playnext.data.Times
 import io.github.shamlawy.playnext.kit.Big
 import io.github.shamlawy.playnext.kit.Buzz
@@ -84,6 +88,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import java.time.ZoneId
 
 /**
@@ -100,6 +106,7 @@ fun SettingsSheet(modifier: Modifier, games: Games.State, wide: Boolean, close: 
     SheetFrame(modifier, close) {
         BasicText("Settings", style = Type.sheetTitle, modifier = Modifier.padding(bottom = 2.dp))
         BackupCard(games, askCode)
+        (games as? Games.State.Ready)?.let { GamesDatabaseCard(it.lib) }
         SoundsCard()
         TaskbarCard(wide)
         ReelCard()
@@ -490,6 +497,37 @@ private fun TaskbarCard(wide: Boolean) {
         Chips(TASKBAR_CHOICES, if (choice == Taskbar.AUTO) "auto" else choice.toString()) { Taskbar.pick(it.toIntOrNull() ?: Taskbar.AUTO) }
     }
 }
+
+/**
+ * Settings › Games database (3-critic.md X6, its first part): whether your RAWG key came along, and Genres from Steam
+ * (`S.stGenOff`), which puts Steam's tags first in your games' genres and takes exactly those away again.
+ */
+@Composable
+private fun GamesDatabaseCard(lib: Library) {
+    val ctx = LocalContext.current
+    val off = SteamTags.off(lib)
+    val n = lib.games.count { (it["stG"] as? JsonArray)?.isNotEmpty() == true }
+    Card {
+        BasicText("Games database", style = Type.head)
+        BasicText(if (Games.rawgKey.isEmpty()) Add.NO_KEY else "Your RAWG key came with your backup, so search and descriptions work.", style = Type.note)
+        BasicText("Genres from Steam", style = Type.kicker, modifier = Modifier.padding(top = 4.dp))
+        Chips(GENRE_CHOICES, if (off) "off" else "on") {
+            val to = it == "off"
+            if (to != off) {
+                val games = SteamTags.flip(lib, to, Games.practiced(Practice.GAMES))
+                Games.change(listOfNotNull("stGenOff" to JsonPrimitive(to), games?.let { g -> Practice.GAMES to g }).toMap())
+                if (!to) FillIns.steam(ctx)
+            }
+        }
+        BasicText(
+            if (off) "Off: Steam's tags are out of your games' genres."
+            else "Steam's own genre tags (Souls-like, Metroidvania, JRPG) come first" + (if (n > 0) " in $n of your games" else "") + ". A game you add gets them by itself. Off takes exactly those away again.",
+            style = Type.note,
+        )
+    }
+}
+
+private val GENRE_CHOICES = listOf("on" to "On", "off" to "Off")
 
 /**
  * Settings › This build › Opening reel on the web (3-critic.md M7): the 15-second reel when the app opens from cold,

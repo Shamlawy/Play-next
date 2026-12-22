@@ -186,6 +186,7 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
     val titleAt = remember { BringIntoViewRequester() }
     val c = Ctx(lib, Add.NONE_YET, null, f.d, { f.d = it }, { f.fMsg = it ?: "" }) { f.d }
 
+    val ctx = LocalContext.current
     val add = add@{
         val t = now()
         if (t - f.addedAt < 800) return@add
@@ -198,6 +199,7 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
         f.addedAt = t
         Crumbs.tap("add", "add")
         Games.change(a.edits)
+        FillIns.added(ctx, a.game.id)
         Sounds.play(Sfx.Add)
         // "Played it": the PLAYED stamp, as the web's `syncPlayed` shows it
         if (a.game.rawState == "played") Moment.finished(a.game)
@@ -245,7 +247,6 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
     }
 
     // the colour follows the picture by itself until you pick one (Edit's colour job, before the add)
-    val ctx = LocalContext.current
     val colSrc = Add.colourSrc(f.d)
     val byHand = Backup.truthy(f.d["colourHand"])
     LaunchedEffect(colSrc, byHand) {

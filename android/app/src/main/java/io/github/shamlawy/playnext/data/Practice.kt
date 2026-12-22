@@ -104,6 +104,22 @@ object Practice {
     /** [cur] (the practice [ADDED] now) with [game] added last. */
     fun added(cur: JsonElement?, game: JsonObject): JsonArray = JsonArray((cur as? JsonArray).orEmpty() + game)
 
+    /** The games in the practice [ADDED] ([cur]), in the order you added them. */
+    fun addedIds(cur: JsonElement?): List<String> = (cur as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { o -> Backup.str(o["id"]) } }
+
+    /**
+     * Game [id] as it is right now: [lib]'s, or one just added, with every change [lib] doesn't hold yet laid over it
+     * ([Games.change] rebuilds off Main a moment later). Null when it's deleted or never was.
+     */
+    fun game(lib: Library, id: String, cur: (String) -> JsonElement?): Game? {
+        if (id in ids(cur(GONE))) return null
+        val o = lib.games.firstOrNull { it.id == id }?.o
+            ?: (cur(ADDED) as? JsonArray).orEmpty().firstNotNullOfOrNull { e -> (e as? JsonObject)?.takeIf { Backup.str(it["id"]) == id } }
+            ?: return null
+        val f = obj(obj(cur(GAMES))[id])
+        return Game(JsonObject(LinkedHashMap(o).apply { for ((k, v) in f) if (v is JsonNull) remove(k) else put(k, v) }))
+    }
+
     /** [cur] (the practice [GONE] now) with [id] deleted, or back when [on] is false. */
     fun gone(cur: JsonElement?, id: String, on: Boolean): JsonArray =
         ids(cur).filter { it != id }.let { l -> JsonArray((if (on) l + id else l).map(::JsonPrimitive)) }

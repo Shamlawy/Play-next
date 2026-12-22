@@ -45,6 +45,7 @@ class PlayNextApp : Application(), SingletonImageLoader.Factory {
         fun start(app: Application) {
             if (!started.compareAndSet(false, true)) return
             Games.start(app)
+            io.github.shamlawy.playnext.ui.FillIns.on = !io.github.shamlawy.playnext.data.Demo.on(app)
             StartGate.watch(app)
             scope.launch {
                 runCatching { Fonts.warm(app) }

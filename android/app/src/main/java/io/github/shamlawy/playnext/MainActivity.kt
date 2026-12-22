@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.shamlawy.playnext.crash.CrashGuard
 import io.github.shamlawy.playnext.crash.SafeModeActivity
 import io.github.shamlawy.playnext.data.Games
+import io.github.shamlawy.playnext.ui.FillIns
 import io.github.shamlawy.playnext.report.FrameGate
 import io.github.shamlawy.playnext.ui.PlayNextRoot
 import io.github.shamlawy.playnext.ui.Reel
@@ -72,6 +73,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { Updater.onOpen(applicationContext) }
         // your games: a newer backup since the last look (over a minute ago)?
         Games.onOpen(applicationContext)
+        // a game you added while there was no signal: what couldn't be reached is asked again
+        FillIns.again(applicationContext)
     }
 
     override fun onResume() {
