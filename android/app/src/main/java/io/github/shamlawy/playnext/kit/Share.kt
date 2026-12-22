@@ -1,5 +1,6 @@
 package io.github.shamlawy.playnext.kit
 
+import androidx.compose.runtime.Immutable
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -58,6 +59,7 @@ data class Shared(val name: String, val steam: Int = 0)
  * What was shared or dropped into the app, as it came: a title when it had one, and its words (with any link in them).
  * Cut to [MOST]: it's kept with the screen, and a game's name or a link is never longer.
  */
+@Immutable
 data class Handed(val title: String, val text: String) {
     /** Its first link. */
     val link: String? get() = LINK.find(all)?.value?.let(::trimmed)
