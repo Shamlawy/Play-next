@@ -12,6 +12,7 @@ BackButtons.g: Game
 BackMenu.g: Game
 BackupCard.games: State
 BigWords.c: Big
+CameraSheet.lib: Library
 CardLogo.enter: Animatable<Float, AnimationVector1D>
 CardLogo.g: Game
 CardSheet.g: Game

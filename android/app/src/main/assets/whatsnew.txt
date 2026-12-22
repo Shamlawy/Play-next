@@ -383,3 +383,9 @@ go=settings
 at=
 say=Once a week the app looks for the pictures your games are missing, by itself, and keeps them. A button does it now, and another brings scores, dates and tags up to date.
 tryIt=Open Settings › Games database and tap Fill missing art for every game: the line counts through them, then says what it filled. Those pictures stay when you reopen the app; what Refresh finds is still practice.
+
+v=64
+go=add
+at=
+say=Point the camera at a game's box and its preview opens by itself. The name is read on your phone, and the picture is never uploaded.
+tryIt=Open Add, tap the camera button beside the search and hold the phone over the front of a game's box, or a game's name on a screen. Not sure? It offers up to three to pick from. You can also drop a picture of a game onto the app from another app.

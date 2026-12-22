@@ -270,7 +270,16 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
                     1 -> {
                         PickedForYou(lib)
                         Label("Search the games database")
-                        SearchBar(f.q, { f.q = it }, search)
+                        val acts = LocalEditActs.current
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SearchBar(f.q, { f.q = it }, search, Modifier.weight(1f))
+                            // point the camera at its box instead (piece 8): as tall as the bar
+                            Box(
+                                Modifier.size(60.dp).semantics { contentDescription = "Add a game with the camera" }.clickable(role = Role.Button) { keys?.hide(); acts?.camera() }
+                                    .background(Pn.card, Pn.pill).border(1.dp, Pn.line2, Pn.pill),
+                                contentAlignment = Alignment.Center,
+                            ) { PnIcon("ui:camera", LocalLook.current.volt, 24.dp, null) }
+                        }
                         if (f.qMsg.isNotEmpty()) Note(f.qMsg)
                         if (f.hits.isNotEmpty()) Hits(f.hits, pick = { h ->
                             Sounds.play(Sfx.Tap)
@@ -349,11 +358,11 @@ private fun StepBar(step: Int, go: (Int) -> Unit) {
 
 /** The search bar (`.aq`): a pill with the box and Search inside it; Enter searches too. */
 @Composable
-private fun SearchBar(q: String, set: (String) -> Unit, go: () -> Unit) {
+private fun SearchBar(q: String, set: (String) -> Unit, go: () -> Unit, modifier: Modifier = Modifier) {
     val volt = LocalLook.current.volt
     var focus by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth()
+        modifier.fillMaxWidth()
             .then(if (focus) Modifier.border(3.dp, volt.copy(alpha = .16f), Pn.pill) else Modifier)
             .background(Pn.card, Pn.pill).border(1.dp, if (focus) volt.copy(alpha = .7f) else Pn.line2, Pn.pill)
             .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),

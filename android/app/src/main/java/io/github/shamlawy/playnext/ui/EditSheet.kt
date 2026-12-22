@@ -152,6 +152,8 @@ class EditActs(
     /** The preview deck (Phase 4 piece 4) on a list of suggestions, at one of them. */
     internal val preview: (List<io.github.shamlawy.playnext.data.Suggestion>, Int) -> Unit = { _, _ -> },
     /** The page's ⋯ (piece 5): one game's lists, Why you'll love it, the calling card. */
+    /** Add's camera (Phase 4 piece 8). */
+    val camera: () -> Unit = {},
     val lists: (String) -> Unit = {},
     val why: (String) -> Unit = {},
     val card: (String) -> Unit = {},

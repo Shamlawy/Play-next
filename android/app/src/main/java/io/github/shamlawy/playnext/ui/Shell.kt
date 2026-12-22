@@ -265,6 +265,8 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             step(nav.open(Deck.put(l, i)))
         }
     }
+    // the games a picture could be: one of them is right, the others aren't "not for you"
+    val openWhich by rememberUpdatedState { l: List<io.github.shamlawy.playnext.data.Suggestion> -> if (l.isNotEmpty()) step(nav.open(Deck.put(l, 0, which = true))) }
     // something shared (it waits for your games) or dropped: looked up, then its preview, over wherever you are
     val note = { t: String -> edited = PageToast(t, (edited?.n ?: 0) + 1) }
     val take = { h: Handed, drop: Boolean ->
@@ -272,6 +274,15 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
         val go = games is Games.State.Ready && h.all.isNotEmpty()
         if (drop || !go) handedIn()
         if (go) HandIn.start(h, Games.rawgKey, drop) else note(if (games !is Games.State.Ready) io.github.shamlawy.playnext.data.Suggest.NO_GAMES else NO_GAME)
+    }
+    // a picture dropped in: its words are read on the phone, then the same (piece 8)
+    val takePicture = { u: android.net.Uri, done: () -> Unit ->
+        handedIn()
+        if (games is Games.State.Ready) HandIn.picture(Games.rawgKey, { BoxReader.still(appCtx, u) }, done)
+        else {
+            done()
+            note(io.github.shamlawy.playnext.data.Suggest.NO_GAMES)
+        }
     }
     LaunchedEffect(handed, games) {
         val h = handed ?: return@LaunchedEffect
@@ -294,6 +305,10 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
                 Sounds.play(Sfx.Open)
                 openDeck(listOf(r.x), 0)
             }
+            is HandOver.Result.Some -> {
+                Sounds.play(Sfx.Open)
+                openWhich(r.l)
+            }
             is HandOver.Result.Unsure -> ask(r.name, NO_GAME)
             is HandOver.Result.Offline -> ask(r.name, "Couldn't look that up: no answer. Try again in a moment.")
             HandOver.Result.Nameless -> note(NO_GAME)
@@ -302,6 +317,12 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
     val openGLists by rememberUpdatedState { id: String -> step(nav.open("glists:$id")) }
     val openWhy by rememberUpdatedState { id: String -> step(nav.open("why:$id")) }
     val openCard by rememberUpdatedState { id: String -> step(nav.open("card:$id")) }
+    val openCamera by rememberUpdatedState {
+        Sounds.play(Sfx.Open)
+        Crumbs.tap("camera", here)
+        CameraHold.tapped = true
+        step(nav.open("camera"))
+    }
     val editActs = remember {
         EditActs(
             score = { id -> openScore(id) },
@@ -311,6 +332,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             prices = { id -> openPrices(id) },
             similar = { id -> openSimilar(id) },
             preview = { l, i -> openDeck(l, i) },
+            camera = { openCamera() },
             lists = { id -> openGLists(id) },
             why = { id -> openWhy(id) },
             card = { id -> openCard(id) },
@@ -351,7 +373,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
     // what's under a fully grown game page stops drawing; its loops (Home's orb) hold still too
     val coveredNow = remember { { covered } }
     CompositionLocalProvider(LocalSwipeGuard provides guard, LocalOpenGame provides opener, LocalEditActs provides editActs, LocalCustomise provides customiser, LocalRailAt provides rail, LocalHomeActs provides homeActs, LocalCovered provides coveredNow) {
-        BoxWithConstraints(Modifier.fillMaxSize().takesDrops { h -> take(h ?: Handed("", ""), true) }.swipes(guard, { down[0] = it }) { two, dir -> swipe(two, dir) }.watchFinger(nx, rail.shown, calm, nxScope)) {
+        BoxWithConstraints(Modifier.fillMaxSize().takesDrops({ u, done -> takePicture(u, done) }) { h -> take(h ?: Handed("", ""), true) }.swipes(guard, { down[0] = it }) { two, dir -> swipe(two, dir) }.watchFinger(nx, rail.shown, calm, nxScope)) {
             val w = maxWidth
             val wide = w >= RAIL_FROM
             // the room kept for Samsung's taskbar at the foot (Settings › Taskbar room)
@@ -485,7 +507,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             }
             // Settings (or a screen's Customise, your lists or the Game shuffler) stays under what you open from it, so
             // back finds it where you left it
-            val s = nav.stack.indexOfLast { it == "settings" || it == "lists" || it == "shuffle" || it.startsWith("customise:") || it.startsWith("stack:") || it.startsWith("news") }
+            val s = nav.stack.indexOfLast { it == "settings" || it == "lists" || it == "shuffle" || it == "camera" || it.startsWith("customise:") || it.startsWith("stack:") || it.startsWith("news") }
             if (s >= 0) {
                 val k = keys[s]
                 val sheet = nav.stack[s]
@@ -514,6 +536,15 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
                             )
                         } else if (sheet == "shuffle") {
                             ShuffleDeck(m, games, queue.made, close = { step(nav.closeAt(s)) })
+                        } else if (sheet == "camera") {
+                            val camLib = (games as? Games.State.Ready)?.lib
+                            // brought back by Android after it closed the app: the camera never starts without a tap
+                            // (once it's on top: a page you had open over it stays)
+                            if (!CameraHold.tapped || camLib == null) LaunchedEffect(nav.overlay == sheet) { if (nav.overlay == sheet) step(nav.closeAt(s)) }
+                            else CameraSheet(m, camLib, live = nav.overlay == sheet, clock, preview = { x -> openWhich(listOf(x)) }, search = { t ->
+                                step(nav.closeAt(s))
+                                if (t.isNotEmpty()) AddForm.ask = t
+                            }) { step(nav.closeAt(s)) }
                         } else if (sheet.startsWith("stack:")) {
                             StackSheet(m, sheet.removePrefix("stack:"), games, close = { step(nav.closeAt(s)) })
                         } else {
@@ -679,7 +710,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
                 // Android closed the app in the background: the list went with it
                 if (o == null) LaunchedEffect(Unit) { step(nav.closeAt(dk)) }
                 else key(o) {
-                    PreviewDeck(o, scLib, clock, close = { step(nav.closeAt(dk)) }, say = { t -> edited = PageToast(t, (edited?.n ?: 0) + 1) }) { id ->
+                    PreviewDeck(o, scLib, clock, close = { step(nav.closeAt(if (o.added && nav.stack.getOrNull(dk - 1) == "camera") dk - 1 else dk)) }, say = { t -> edited = PageToast(t, (edited?.n ?: 0) + 1) }) { id ->
                         // the deck and the Similar sheet under it close, then the game's page opens (as from that sheet); a
                         // dropped link's deck can lie over any sheet, and a note half typed there stays
                         step(nav.closeAt(if (sc >= 0 && sc == dk - 1 && nav.stack[sc].startsWith("similar:")) sc else dk))
@@ -743,7 +774,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             val openTile = remember(opener) { { id: String -> opener(id, null) } }
             if (wide) Rail(nav.tab, views, view, pick, pickView, settings, rail, seated, calm, strip, dice, openTile, toGames, Modifier.align(if (rail.left) Alignment.CenterStart else Alignment.CenterEnd))
             // the Game shuffler is his place to stay out of (`html.shuffling #pnbub`)
-            if (wide && "shuffle" !in nav.stack) {
+            if (wide && "shuffle" !in nav.stack && "camera" !in nav.stack) {
                 NexiSeat(nx, spot, seated, w, maxHeight, room, (games as? Games.State.Ready)?.cards?.nexi, prefs, calm)
                 // his line once he has gathered new picks (Discover): it waits until he's on screen to say it, and isn't
                 // said over the reel, a sheet or a release being tried

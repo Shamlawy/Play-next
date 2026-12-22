@@ -230,9 +230,10 @@ class HandInTest {
         waitFor("the sign is gone") { !has("Drop to open the game") && !has("Finding the game") }
     }
 
-    @Test fun aPictureAloneIsLeftAlone() {
+    /** Pictures are read since android-v64 (CameraSheetTest); anything else that has no words isn't taken. */
+    @Test fun aSoundFileIsLeftAlone() {
         show("w859dp-h859dp-xxhdpi", Nav("home"))
-        val clip = ClipData(ClipDescription("", arrayOf("image/png")), ClipData.Item("x"))
+        val clip = ClipData(ClipDescription("", arrayOf("audio/mpeg")), ClipData.Item("x"))
         drag(DragEvent.ACTION_DRAG_STARTED, clip)
         drag(DragEvent.ACTION_DRAG_LOCATION, clip)
         rule.waitForIdle()
@@ -240,6 +241,8 @@ class HandInTest {
     }
 
     @Test fun whatsInADrop() {
+        assertTrue(Drops.toPage("https://example.com/games/copper.meadow"))
+        assertFalse(Drops.toPage("https://example.com/a/box.JPG?w=400") || Drops.toPage("data:image/png;base64,xx"))
         val a = Drops.handed(listOf(Drops.Item("https://example.com/q", "<p><a href=\"https://example.com/q\"><b>Copper</b> Meadow</a>", null)))!!
         assertEquals("Copper Meadow" to "https://example.com/q", a.title to a.link)
         assertEquals("https://example.com/q", Drops.handed(listOf(Drops.Item(null, null, "https://example.com/q")))!!.link)

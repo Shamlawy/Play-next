@@ -9,6 +9,11 @@
     <!-- The app updates itself from GitHub releases (no store). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Add's camera button reads a game's name off a box (asked at the first tap); a phone without one still installs. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 
     <!-- Android's own phone backup and device transfer are off: the restore code and the games
          live in the app's private storage, and the cloud backup is the only copy that travels. -->
@@ -63,6 +68,12 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
         </provider>
+
+        <!-- Google's reader starts only when the camera opens (BoxReader), not at every start of the app. -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            tools:node="remove" />
 
         <!-- Plain Views, no Compose and no data load: it must work when everything else crashes. -->
         <activity
