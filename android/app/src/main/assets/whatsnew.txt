@@ -347,3 +347,9 @@ go=add
 at=
 say=Add is here: search the games database, tap a game's plus and it's in your Queue at once, seated by its hype, or fill the three steps (Find, Look, Details) yourself.
 tryIt=Open Add, type a few letters of a game and tap Search. Tap a result's plus: the Queue opens with its card. Then add one by hand through the three steps. Added games are practice too: they go when the app reopens.
+
+v=58
+go=add
+at=
+say=Adding a game now picks its pictures too: Auto-pick fills the cover, backdrop and logo in one tap, or browse every picture from six places with its size.
+tryIt=Open Add, search a game and tap it, then go to Look. Tap Auto-pick all and watch the three places fill in; a cross takes one out. Then try Browse and choose and pick a 4K backdrop. The game's colour follows its picture by itself.

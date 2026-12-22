@@ -96,6 +96,70 @@ class AddTest {
         assertEquals("#123456", d.str("colour"))
     }
 
+    // ---- the pictures while adding (piece 2) ----
+
+    private val top = Art.Top("Lantern Coast", "https://sg/logo.png", "https://sg/hero.jpg", "https://sg/box.jpg")
+
+    @Test fun autoPicksPicturesAreWhatTheAddSaves() {
+        val d0 = Add.fill(hit(FUTURE), Add.blank(), now, zone).first
+        val d = d0.setAll(Add.putTop(top, "Lantern Coast"))
+        assertEquals("https://sg/box.jpg", Add.colourSrc(d))
+        val o = Add.build(d, "n", now, zone)
+        assertEquals("https://sg/box.jpg", o["img"]!!.jsonPrimitive.content)
+        assertEquals("https://sg/hero.jpg", o["hero"]!!.jsonPrimitive.content)
+        assertEquals("https://sg/logo.png", o["art"]!!.jsonPrimitive.content)
+        assertNull("the form's own note isn't saved", o["picFor"])
+        // a job Auto-pick has nothing for keeps what you chose
+        val kept = d.setAll(Add.putTop(top.copy(art = "", hero = "", cover = "https://sg/other.jpg"), "Lantern Coast"))
+        assertEquals("https://sg/logo.png", Add.pic(kept, "art"))
+        assertEquals("https://sg/other.jpg", Add.pic(kept, "cover"))
+    }
+
+    @Test fun aPictureCanBeTakenOutAgain() {
+        val d = Add.blank().set("img", JsonPrimitive("data:image/webp;base64,AAAA")).set("in:img", JsonPrimitive(""))
+        assertEquals("an upload shows as the cover", "data:image/webp;base64,AAAA", Add.pic(d, "cover"))
+        assertEquals("", Add.pic(d.setAll(Add.put("cover", "", "X")), "cover"))
+        // a pick over an upload: the upload is gone with it, so emptying the link box leaves no hidden picture
+        val picked = d.setAll(Add.put("cover", "https://sg/box.jpg", "X"))
+        assertEquals("", Add.pic(picked.set("in:img", JsonPrimitive("")), "cover"))
+    }
+
+    @Test fun anotherResultNeverKeepsTheLastGamesPictures() {
+        val d0 = Add.fill(hit(FUTURE), Add.blank(), now, zone).first.setAll(Add.putTop(top, "Lantern Coast")).setAll(Art.autoColour("https://sg/box.jpg", "#C2413A")).set("steamId", JsonPrimitive("620"))
+        val other = hit("""{"id":4099,"name":"Copper Meadow","released":"2027-01-01"}""")
+        assertTrue(Add.otherGame(other, d0))
+        val d = Add.fill(other, d0, now, zone).first
+        for (role in listOf("cover", "hero", "art")) assertEquals(role, "", Add.pic(d, role))
+        assertEquals("", d.str("steamId"))
+        assertEquals("the last cover's colour goes too", Add.blank().str("colour"), d.str("colour"))
+        assertEquals("a colour you picked stays", "#C2413A", Add.fill(other, d0.set("colourHand", JsonPrimitive(true)), now, zone).first.str("colour"))
+    }
+
+    @Test fun theSameResultKeepsItsPictures() {
+        val d0 = Add.fill(hit(FUTURE), Add.blank(), now, zone).first.setAll(Add.putTop(top, "Lantern Coast"))
+        val d = Add.fill(hit(FUTURE), d0, now, zone).first
+        assertEquals("https://sg/box.jpg", Add.pic(d, "cover"))
+        assertEquals("https://sg/logo.png", Add.pic(d, "art"))
+        // typed and picked first, then found: its pictures are its own
+        val typed = Add.blank().set("in:title", JsonPrimitive("lantern coast")).setAll(Add.putTop(top, "lantern coast"))
+        assertFalse(Add.otherGame(hit(FUTURE), typed))
+        assertEquals("https://sg/box.jpg", Add.pic(Add.fill(hit(FUTURE), typed, now, zone).first, "cover"))
+        // another game filled in first, then this one's name typed and its pictures picked: still its own
+        val retyped = Add.fill(hit("""{"id":4099,"name":"Copper Meadow"}"""), Add.blank(), now, zone).first.set("in:title", JsonPrimitive("Lantern Coast")).setAll(Add.putTop(top, "Lantern Coast"))
+        assertEquals("https://sg/logo.png", Add.pic(Add.fill(hit(FUTURE), retyped, now, zone).first, "art"))
+        // picked for another title typed by hand: they go
+        val wrong = Add.blank().setAll(Add.putTop(top, "Lantern"))
+        assertEquals("", Add.pic(Add.fill(hit(FUTURE), wrong, now, zone).first, "art"))
+    }
+
+    @Test fun theColourReadsTheCoverThenTheBackdropThenTheScreenshot() {
+        val d = Add.fill(hit(FUTURE), Add.blank(), now, zone).first
+        assertEquals("https://example.com/wide.jpg", Add.colourSrc(d))
+        assertEquals("https://sg/h.jpg", Add.colourSrc(d.setAll(Add.put("hero", "https://sg/h.jpg", "X"))))
+        assertEquals("https://sg/c.jpg", Add.colourSrc(d.setAll(Add.put("hero", "https://sg/h.jpg", "X")).setAll(Add.put("cover", "https://sg/c.jpg", "X"))))
+        assertEquals("", Add.colourSrc(Add.blank()))
+    }
+
     @Test fun platformsReadAsThePickersNames() {
         assertEquals("PS5", Add.platName("PlayStation 5"))
         assertEquals("PS4", Add.platName("playstation 4"))

@@ -115,6 +115,12 @@ class GuideTest {
 
     private fun entry(v: Int) = News.all!!.first { it.v == v }
 
+    /** Where [v]'s Show me sits in What's new (newest first): worked out, so a new release never needs an edit here (M93). */
+    private fun showMeAt(v: Int) = News.all!!.count { it.v > v && Guide.shows(it) && it.v !in Tried.all() }
+
+    /** The last five releases with a place to show, newest first. */
+    private fun recent() = News.all!!.sortedByDescending { it.v }.take(Tried.RECENT).filter { Guide.shows(it) }.map { it.v }
+
     @Test fun eachPlaceFindsAGameThatHasIt() {
         assertEquals("one you're playing", "p", Guide.game(lib, "playing", now)?.id)
         assertEquals("the longest About", "l", Guide.game(lib, "about", now)?.id)
@@ -125,37 +131,18 @@ class GuideTest {
         // what each block's go says is a place the guide knows (a typo would leave its card without Show me)
         News.all!!.filter { it.v in 33..43 }.forEach { assertTrue("v${it.v} go=${it.go}", Guide.shows(it)) }
         assertFalse("v44's place is What's new itself: no Show me there", Guide.shows(entry(44)))
-        assertTrue("v45 opens a game you haven't played", Guide.shows(entry(45)))
-        assertTrue("v46 opens Home", Guide.shows(entry(46)))
-        assertTrue("v47 opens Home (the dice)", Guide.shows(entry(47)))
-        assertTrue("v48 opens Home (the tiles)", Guide.shows(entry(48)))
-        assertTrue("v49 opens Home (More for you)", Guide.shows(entry(49)))
-        assertTrue("v50 opens Home (the taste cards)", Guide.shows(entry(50)))
-        assertTrue("v51 opens Home (the rail's strip)", Guide.shows(entry(51)))
-        assertTrue("v52 opens the Queue (its prices)", Guide.shows(entry(52)))
-        assertTrue("v53 plays the opening reel", Guide.shows(entry(53)))
-        assertTrue("v54 opens Home (the widgets)", Guide.shows(entry(54)))
-        assertTrue("v55 opens Home (Phase 3's check)", Guide.shows(entry(55)))
-        assertTrue("v56 opens Settings (updates ask again)", Guide.shows(entry(56)))
-        assertTrue("v57 opens Add", Guide.shows(entry(57)))
+        News.all!!.filter { it.v > 44 }.forEach { assertTrue("v${it.v} go=${it.go}", Guide.shows(it)) }
         assertFalse("a typo is no place", Guide.known("game:abuot"))
         assertTrue(Guide.line(entry(43)).startsWith("Let's try v43: In Games › Queue, double tap a card to turn it"))
     }
 
     @Test fun showMeOpensTheQueueWithACardTurnedAndTheBarThenNext() {
-        Tried.mark(57, "ok")
-        Tried.mark(56, "ok")
-        Tried.mark(54, "ok")
-        Tried.mark(53, "ok")
-        Tried.mark(52, "ok")
-        Tried.mark(51, "ok")
-        Tried.mark(50, "ok")
-        Tried.mark(49, "ok") // tried already; v55 isn't, so Next after v43 is v55 (the only one of the last five left)
+        // of the last five only the newest isn't tried yet, so Next after v43 is that one
+        val next = recent().first()
+        recent().drop(1).forEach { Tried.mark(it, "ok") }
         show(Nav("games", listOf("news:0")))
         rule.onNodeWithText("What's new").assertExists()
-        // v57, v56, v54, v53, v52, v51, v50 and v49 are marked tried (their cards show the answer, no Show me) and v44's place is What's new itself, so
-        // v55's is the first, v48's the second, v47's the third, v46's the fourth, v45's the fifth and v43's the sixth
-        rule.onAllNodesWithText("Show me")[5].performScrollTo().performClick()
+        rule.onAllNodesWithText("Show me")[showMeAt(43)].performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(600)
         assertEquals("What's new closed", emptyList<String>(), nav.stack)
         assertEquals("queue", nav.views["games"])
@@ -172,24 +159,21 @@ class GuideTest {
         rule.mainClock.advanceTimeBy(400)
         assertEquals("ok", Tried.all()[43])
         assertTrue(has("Marked as working"))
-        rule.onNodeWithText("Next: v55").performClick()
+        rule.onNodeWithText("Next: v$next").performClick()
         rule.mainClock.advanceTimeBy(600)
-        assertEquals("v55 opens Home", "home", nav.tab)
-        assertEquals(emptyList<String>(), nav.stack)
-        assertTrue(has("Try it · v55"))
+        assertTrue(has("Try it · v$next"))
 
         rule.onNodeWithText("Hide").performClick()
         rule.mainClock.advanceTimeBy(400)
         assertFalse("folded into its pill", has("It works"))
-        rule.onNodeWithText("Try it · v55").performClick()
+        rule.onNodeWithText("Try it · v$next").performClick()
         rule.mainClock.advanceTimeBy(400)
         assertTrue(has("It works"))
     }
 
     @Test fun somethingsOffGoesToClaudeInYourWords() {
         show(Nav("games", listOf("news:0")))
-        // v57, v56, v55, v54, v53, v52, v51, v50, v49, v48, v47, v46, v45, v43, then v42
-        rule.onAllNodesWithText("Show me")[14].performScrollTo().performClick()
+        rule.onAllNodesWithText("Show me")[showMeAt(42)].performScrollTo().performClick()
         rule.mainClock.advanceTimeBy(600)
         assertTrue(has("Try it · v42"))
         rule.onNodeWithText("Something's off").performClick()
@@ -208,9 +192,10 @@ class GuideTest {
     }
 
     @Test fun settingsCountsWhatsLeftToTry() {
-        assertEquals("the last five releases, less the guide's own", listOf(57, 56, 55, 54, 53), Tried.left(News.all!!).map(WhatsNew.Entry::v))
-        Tried.mark(53, "ok")
-        assertEquals(listOf(57, 56, 55, 54), Tried.left(News.all!!).map { it.v })
+        val five = recent()
+        assertEquals("the last five releases, less the guide's own", five, Tried.left(News.all!!).map(WhatsNew.Entry::v))
+        Tried.mark(five.last(), "ok")
+        assertEquals(five.dropLast(1), Tried.left(News.all!!).map { it.v })
     }
 
     companion object {

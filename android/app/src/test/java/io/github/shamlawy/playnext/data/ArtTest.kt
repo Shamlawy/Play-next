@@ -64,6 +64,7 @@ class ArtTest {
         val (say, got) = Art.autoSay(Art.Top("Copper Meadow", "a", "", "c"))
         assertEquals("Matched “Copper Meadow” and filled 2 of 3. Tap Save to keep them.", say)
         assertEquals(listOf("art", "cover"), got)
+        assertEquals("nothing to Save on Add", "Matched “Copper Meadow” and filled 2 of 3.", Art.autoSay(Art.Top("Copper Meadow", "a", "", "c"), adding = true).first)
         assertEquals("Matched “Copper Meadow” but it has no artwork yet.", Art.autoSay(Art.Top("Copper Meadow", "", "", "")).first)
     }
 
