@@ -34,7 +34,7 @@ import io.github.shamlawy.playnext.Screen
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.Rank
 import io.github.shamlawy.playnext.kit.Buzz
-import io.github.shamlawy.playnext.kit.Shared
+import io.github.shamlawy.playnext.kit.Handed
 import io.github.shamlawy.playnext.kit.Sounds
 import io.github.shamlawy.playnext.probe.ProbeScreen
 import io.github.shamlawy.playnext.report.Crumbs
@@ -50,8 +50,8 @@ sealed interface Route {
     /** A game's page; [id] null = On deck's first game ("What should I play?"). */
     data class Game(val id: String?) : Route
 
-    /** Add, with the game named in what was shared into the app (null when it named none). */
-    data class Add(val shared: Shared?) : Route
+    /** Add, and the preview of the game in what was shared into the app (null: there was nothing in it). */
+    data class Add(val handed: Handed?) : Route
 }
 
 /**
@@ -124,9 +124,9 @@ fun PlayNextRoot(link: Route?, linkDone: () -> Unit) {
     // background never starts it over)
     var started by rememberSaveable { mutableStateOf(false) }
 
-    // something shared into the app: Add shows the game it names (adding it comes with Add's phase); kept when Android
-    // recreates the app, since the link that brought it is read only once
-    var shared by rememberSaveable(stateSaver = SharedSaver) { mutableStateOf<Shared?>(null) }
+    // something shared into the app, until its game is looked up (it waits for your games); kept when Android recreates
+    // the app, since the link that brought it is read only once
+    var handed by rememberSaveable(stateSaver = HandedSaver) { mutableStateOf<Handed?>(null) }
 
     // the switches the kit reads away from the screens: Sounds, Nexi's voice, the swipe buzz
     LaunchedEffect(prefs) {
@@ -160,7 +160,7 @@ fun PlayNextRoot(link: Route?, linkDone: () -> Unit) {
             Route.Probe -> nav.open("probe")
             is Route.Tab -> nav.go(r.tab).let { n -> r.view?.let { n.view(r.tab, it) } ?: n }
             is Route.Add -> {
-                shared = r.shared
+                handed = r.handed ?: Handed("", "")
                 nav.go("add")
             }
             is Route.Game -> {
@@ -223,9 +223,7 @@ fun PlayNextRoot(link: Route?, linkDone: () -> Unit) {
                         prefs.start?.let { (t, v) -> if (nav == Nav()) nav = Nav(t).let { n -> v?.let { n.view(t, it) } ?: n } }
                     }
                     BackHandler(enabled = nav.canGoBack) { nav = nav.back() }
-                    CompositionLocalProvider(LocalShared provides shared) {
-                        kept.SaveableStateProvider("shell") { Shell(nav, games, queue, go = { nav = it }) }
-                    }
+                    kept.SaveableStateProvider("shell") { Shell(nav, games, queue, handed, { handed = null }, go = { nav = it }) }
                 }
             }
         }
@@ -254,17 +252,14 @@ fun Frame(look: Look, prefs: Prefs = Prefs(), now: () -> Long = System::currentT
     }
 }
 
-/** What was shared, kept with the screen: the game's name and its Steam id. */
-private val SharedSaver = listSaver<Shared?, String>(
-    save = { s -> if (s == null) emptyList() else listOf(s.name, s.steam.toString()) },
-    restore = { l -> if (l.size < 2) null else Shared(l[0], l[1].toIntOrNull() ?: 0) },
+/** What was shared, kept with the screen: its title and its words. */
+private val HandedSaver = listSaver<Handed?, String>(
+    save = { s -> if (s == null) emptyList() else listOf(s.title, s.text) },
+    restore = { l -> if (l.size < 2) null else Handed(l[0], l[1]) },
 )
 
 /** The time "now" for what a screen says (as of, days away): the phone's clock, a fixed one in the screenshot tests. */
 val LocalNow = staticCompositionLocalOf<() -> Long> { System::currentTimeMillis }
-
-/** The game named in what was last shared into the app, for Add (null: nothing shared, or it named no game). */
-val LocalShared = staticCompositionLocalOf<Shared?> { null }
 
 /** An indication that draws nothing: a tap shows only its result. */
 private object NoIndication : IndicationNodeFactory {

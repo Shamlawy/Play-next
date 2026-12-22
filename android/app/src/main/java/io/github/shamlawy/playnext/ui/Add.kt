@@ -86,7 +86,6 @@ import io.github.shamlawy.playnext.data.Game
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.gen.Web
 import io.github.shamlawy.playnext.kit.Sfx
-import io.github.shamlawy.playnext.kit.Shared
 import io.github.shamlawy.playnext.kit.Sounds
 import io.github.shamlawy.playnext.report.Crumbs
 import kotlinx.coroutines.CoroutineScope
@@ -120,8 +119,8 @@ object AddForm {
     /** Look's Auto-pick and Browse: what they found stays while you visit another step or tab. */
     internal val picks = ArtPicks(Add.ART_NOTE)
 
-    /** The share already put in the search box (a new one replaces it). */
-    var shared: Shared? = null
+    /** A name to put in the search box and search at once (a share whose game wasn't sure); cleared once it's in. */
+    var ask by mutableStateOf<String?>(null)
 
     /** Each search's number: an older answer that comes back late is dropped. */
     var asked = 0
@@ -229,13 +228,13 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
         f.qMsg = qs
         f.fMsg = fs
     }
-    // something shared into the app (a store page, a trailer, a name): its name in the search box, searched at once
-    val shared = LocalShared.current
-    LaunchedEffect(shared) {
-        if (shared != null && shared !== f.shared) {
-            f.shared = shared
+    // something shared whose game wasn't sure: its name in the search box, searched at once
+    val ask = f.ask
+    LaunchedEffect(ask) {
+        if (ask != null) {
+            f.ask = null
             f.step = 1
-            f.q = shared.name
+            f.q = ask
             search()
         }
     }
