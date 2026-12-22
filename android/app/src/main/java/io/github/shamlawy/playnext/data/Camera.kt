@@ -24,8 +24,9 @@ class OcrLine(val text: String, val left: Float, val top: Float, val width: Floa
 
 /**
  * What a box or a screen says (Phase 4 piece 8; android/parity/4-map/2-discover-share-camera-db.md §11): the names worth
- * looking up, the biggest type first; [lead] of them hold the tallest line. [words] are all its words, [loose] the
- * numbers standing alone (a rating, a price, or the "2" of a name).
+ * looking up, the biggest type first; [lead] of them hold the tallest line. [words] are all its words, the small print's
+ * and its edition's too (they can say it's another game), [loose] the numbers standing alone (a rating, a price, or the
+ * "2" of a name).
  */
 class BoxText(val names: List<String>, val lead: Int, val words: Set<String>, val loose: Set<String>) {
     companion object {
@@ -35,7 +36,7 @@ class BoxText(val names: List<String>, val lead: Int, val words: Set<String>, va
 
         /** The consoles: their numbers aren't the game's (L367). */
         private val console = Regex("\\b(?:nintendo switch(?: ?2)?|switch 2|nintendo (?:3ds|ds|wii u|wii)|wii u|play ?station(?: ?(?:[1-5]|vita|vr2?))?|ps ?[1-5]|xbox(?: 360| one| series(?: ?[xs]\\b(?: ?[|/&] ?[xs]\\b)?)?)?)(?![\\p{L}\\d])", I)
-        private val edition = Regex("\\s*[-–—:]?\\s*\\b(?:standard|deluxe|digital deluxe|premium|ultimate|gold|complete|collector['’]?s|limited|special|launch|day (?:one|1)|game of the year|goty)\\s+edition\\b.*$", I)
+        private val edition = Regex("\\s*[-–—:]?\\s*\\b(?:standard|deluxe|digital deluxe|premium|ultimate|gold|complete|collector['’]?s|limited|special|launch|day (?:one|1)|game of the year|goty|(?:nintendo )?switch 2)\\s+edition\\b.*$", I)
         private val signs = Regex("[\\u2122\\u00AE\\u00A9]")
         private val space = Regex("\\s+")
         private val token = Regex("[^\\p{L}\\p{N}]+")
@@ -52,6 +53,9 @@ class BoxText(val names: List<String>, val lead: Int, val words: Set<String>, va
         /** Its consoles' names and its edition cut off, no trademark signs. A console's name that starts a longer one stays as well ("Nintendo Switch Sports"). */
         internal fun clean(t: String): String =
             t.replace(signs, "").replace(edition, "").replace(console, " ").replace(space, " ").trim { it in EDGES }
+
+        /** An edition's own words, without its console's: "X" and "X Special Edition" can be two games. */
+        private fun editionWords(t: String) = edition.find(t)?.let { Similar.wordSet(it.value.replace(console, " ")) }.orEmpty()
 
         private fun tokens(t: String) = t.lowercase().split(token).filter(String::isNotEmpty)
         private fun letters(t: String) = t.count(Char::isLetter)
@@ -124,7 +128,7 @@ class BoxText(val names: List<String>, val lead: Int, val words: Set<String>, va
                 if (i == 0) lead = names.size
             }
             val loose = near.filter { it.num && it !in used }.flatMap { Similar.wordSet(it.t) }.toSet()
-            return BoxText(names.values.toList(), lead, near.flatMap { Similar.wordSet(it.t) }.toSet(), loose)
+            return BoxText(names.values.toList(), lead, (all.flatMap { Similar.wordSet(it.t) } + lines.flatMap { editionWords(it.text) }).toSet(), loose)
         }
 
         /** A line that starts with a console's name and goes on: whole, in case that is the game's name. */
@@ -141,6 +145,9 @@ class Spot internal constructor(val id: String, val name: String, val pop: Long,
     /** One card for as long as the game is in sight: the preview keeps what it looked up. */
     val card by lazy(make)
     internal val key = Similar.key(name)
+
+    /** How well known it is: one you have counts as a known one. */
+    internal val known get() = if (mine) 1_000 else pop
     internal val words = Similar.wordSet(name)
 
     companion object {
@@ -163,6 +170,9 @@ object BoxMatch {
     /** [sure]: the one game it is, or null; [picks]: up to three it could be, the likeliest first. */
     class Verdict(val sure: Spot?, val picks: List<Spot>)
 
+    /** This many times the players: one of the two is as good as unknown. */
+    private const val FAR = 20
+
     private class S(val o: Spot, val s: Double, val lead: Boolean, val all: Boolean)
 
     /** Yours and RAWG's records of one game are one: yours. */
@@ -175,23 +185,27 @@ object BoxMatch {
      * Sure: a name read from the box's biggest type is .9 or more the game's, and nothing else on the box says another
      * one. The longest name that's all there wins ("X" and "X: Rebirth" both match a box that says both). Not sure: two
      * games of one name (a remake; RAWG's near-empty copies don't count), a number standing alone that would make it the
-     * next one in the series, or a second game's name beside it.
+     * next one in the series, a second game's name beside it, or a far better known game whose name goes on from the one
+     * read (its small print may not have been read).
      */
     fun judge(b: BoxText, opts: List<Spot>): Verdict {
         val lead = b.names.take(b.lead)
-        val l = once(opts).map { o ->
+        val every = once(opts).map { o ->
             val s = b.names.maxOfOrNull { Similar.same(it, o.name) } ?: 0.0
             // the whole name is somewhere on the box, and it goes on from one read there
             val all = s < .9 && o.words.isNotEmpty() && b.words.containsAll(o.words) &&
                 b.names.any { n -> Similar.wordSet(n).let { w -> w.any { x -> !x.all(Char::isDigit) } && o.words.containsAll(w) } }
             S(o, if (all) max(s, .89) else s, lead.any { Similar.same(it, o.name) >= .9 }, all)
-        }.filter { it.s >= .6 }.sortedWith(compareByDescending<S> { it.s >= .9 }.thenByDescending { it.o.words.size.takeIf { _ -> it.s >= .9 } ?: 0 }.thenByDescending { it.s }.thenByDescending { it.o.mine }.thenByDescending { it.o.pop })
-        val top = l.firstOrNull { it.s >= .9 && it.lead }
+        }.sortedWith(compareByDescending<S> { it.s >= .9 }.thenByDescending { it.o.words.size.takeIf { _ -> it.s >= .9 } ?: 0 }.thenByDescending { it.s }.thenByDescending { it.o.mine }.thenByDescending { it.o.pop })
+        val top = every.firstOrNull { it.s >= .9 && it.lead }
+        val bigger = { x: S -> top != null && !top.o.mine && x.o.words.size > top.o.words.size && x.o.words.containsAll(top.o.words) && x.o.known >= FAR * max(1, top.o.pop) }
+        val l = every.filter { it.s >= .6 || bigger(it) }
         val clash = top != null && l.any { x ->
             x !== top && when {
+                bigger(x) -> true
                 x.all -> !top.o.words.containsAll(x.o.words)
                 x.s < .9 -> false
-                x.o.words == top.o.words -> !top.o.mine && x.o.pop * 20 >= top.o.pop
+                x.o.words == top.o.words -> !top.o.mine && x.o.pop * FAR >= top.o.pop
                 else -> !top.o.words.containsAll(x.o.words)
             }
         }
@@ -209,8 +223,8 @@ class Sight(private val lib: () -> Library?, private val key: () -> Boolean) {
     /** What the screen shows: [hold] = a name is being checked. */
     class Look(val hold: Boolean, val strip: Strip?, val sure: Suggestion? = null)
 
-    /** Not sure: up to three games, the name read (for Add's search), and whether only your own games could be matched. */
-    class Strip(val picks: List<Spot>, val typed: String, val alone: Boolean)
+    /** Not sure: up to three games, the name read (for Add's search), whether only your own games could be matched, and whether this opening has looked up all it may. */
+    class Strip(val picks: List<Spot>, val typed: String, val alone: Boolean, val spent: Boolean = false)
 
     private val cache = HashMap<String, List<Spot>>()
     private val yours = HashMap<String, List<Spot>>()
@@ -222,6 +236,14 @@ class Sight(private val lib: () -> Library?, private val key: () -> Boolean) {
     private var since = 0L
     private var born = 0L
     private var left = SEARCHES
+    private var total = MOST
+
+    /** The words read steadily off the box in sight; a steady name with none of them is another box. */
+    private val box = HashSet<String>()
+
+    /** The strip belongs to the box before this one. */
+    private var stale = false
+    private var held = false
     private var busy: String? = null
     private var offUntil = 0L
     private var shown = ""
@@ -231,7 +253,7 @@ class Sight(private val lib: () -> Library?, private val key: () -> Boolean) {
 
     /** The next name to look up; null when there's nothing to ask now. Asking marks it asked. */
     private var next: String? = null
-    fun ask(): String? = next?.takeIf { busy == null }?.also { busy = it; next = null; left-- }
+    fun ask(): String? = next?.takeIf { busy == null }?.also { busy = it; next = null; left--; total-- }
 
     /** RAWG's results for [q]; [l] null = it couldn't be reached. */
     fun answer(q: String, l: JsonArray?, reached: Boolean, now: Long) {
@@ -241,8 +263,19 @@ class Sight(private val lib: () -> Library?, private val key: () -> Boolean) {
 
     /** The preview closed: the same box isn't opened again by itself until it has been out of sight. [keep]: it was one of those offered, and the others stay. */
     fun resume(now: Long, keep: Boolean) {
-        streak = 0; on = ""; last = emptySet(); since = 0L; born = now; left = SEARCHES; shownAt = now
+        streak = 0; on = ""; last = emptySet(); since = 0L; born = now; left = SEARCHES; shownAt = now; held = false
         if (!keep) strip = null
+    }
+
+    /** Another box, or this one out of sight: its own searches, and what's offered is no longer about it. */
+    private fun fresh(now: Long) {
+        if (box.isEmpty()) return
+        box.clear()
+        left = SEARCHES
+        since = now
+        streak = 0
+        on = ""
+        stale = strip != null
     }
 
     private fun mine(n: String): List<Spot> {
@@ -256,7 +289,7 @@ class Sight(private val lib: () -> Library?, private val key: () -> Boolean) {
         if (born == 0L) born = now
         val b = BoxText.of(lines)
         if (b.names.isEmpty()) {
-            if (++blank >= 3) { since = 0L; streak = 0; on = ""; last = emptySet() }
+            if (++blank >= 3) { fresh(now); since = 0L; streak = 0; on = ""; last = emptySet(); held = false }
             return idle(now)
         }
         blank = 0
@@ -264,64 +297,81 @@ class Sight(private val lib: () -> Library?, private val key: () -> Boolean) {
         val keys = b.names.map(Similar::normT)
         val steady = keys.toSet().intersect(last)
         last = keys.toSet()
+        val said = b.names.filter { Similar.normT(it) in steady }.flatMap { Similar.wordSet(it) }
+        if (said.isNotEmpty() && box.isNotEmpty() && said.none { it in box }) fresh(now)
+        box += said
         val v = BoxMatch.judge(b, b.names.flatMap { mine(it) } + keys.flatMap { cache[it].orEmpty() })
-        val can = key() && left > 0 && now >= offUntil
+        val can = key() && left > 0 && total > 0 && now >= offUntil
+        val asking = busy?.let(Similar::normT)
+        val longer = { n: String, s: Spot -> Similar.wordSet(n).let { w -> w.size > s.words.size && w.containsAll(s.words) } }
         // a name not asked yet that holds still; once one is found only a longer one can still change it
         next = if (!can) null else b.names.firstOrNull { n ->
             val k = Similar.normT(n)
-            k in steady && k !in cache && k != busy?.let(Similar::normT) &&
-                (v.sure == null || v.sure.mine || Similar.wordSet(n).let { w -> w.size > v.sure.words.size && w.containsAll(v.sure.words) })
+            k in steady && k !in cache && k != asking && (v.sure == null || v.sure.mine || longer(n, v.sure))
         }
         v.sure?.let { s ->
             if (s.key == shown) {
                 shownAt = now
                 since = 0L
+                held = false
                 return Look(false, strip)
             }
+            // a longer name on the box is still being looked up: it may be that game instead
+            val more = b.names.any { n -> val k = Similar.normT(n); longer(n, s) && k !in cache && (k == asking || can && k in steady) }
             // one of yours waits for RAWG's answer: the box can be a newer game of nearly the same name
             val asked = !s.mine || !can || b.names.take(b.lead).any { Similar.normT(it) in cache && Similar.same(it, s.name) >= .9 }
             if (s.key == on) streak++ else { on = s.key; streak = 1 }
-            if (asked && streak >= (if (s.mine) 2 else 3)) {
+            if (asked && !more && streak >= (if (s.mine) 2 else 3)) {
                 shown = s.key
                 shownAt = now
                 strip = null
+                held = false
                 return Look(false, null, s.card)
             }
-            return Look(true, strip)
+            return look(true)
         }
         streak = 0
         on = ""
         if (now - shownAt > AWAY_MS) shown = ""
-        if (now - since >= UNSURE_MS) offer(Strip(v.picks.filter { it.key != shown }, b.names.first(), alone(now)), now)
-        return Look(true, strip)
+        if (now - since >= UNSURE_MS) offer(Strip(v.picks.filter { it.key != shown }, b.names.first(), alone(now), total <= 0), now)
+        return look(true)
+    }
+
+    /** "Hold still" while a name is being checked, not once there's something to pick. */
+    private fun look(hold: Boolean): Look {
+        held = hold && strip == null
+        return Look(held, strip)
     }
 
     /** Nothing to read: what was offered stays (you lower the phone to tap it); after a while the search is offered. */
     private fun idle(now: Long): Look {
         if (now - shownAt > AWAY_MS) shown = ""
         if (strip == null && now - born >= LOST_MS) offer(Strip(emptyList(), "", alone(now)), now)
-        return Look(false, strip)
+        // a picture or two without words don't take the line back
+        return look(held)
     }
 
     /** RAWG can't be asked: only your own games match. */
     private fun alone(now: Long) = !key() || now < offUntil
 
-    /** The cards don't change under your finger: other games only after a moment, and never fewer for the same box. */
+    /** The cards don't change under your finger: other games only after a moment, and never fewer for the same box. Another box's take their place once it has been read a while. */
     private fun offer(s: Strip, now: Long) {
         val was = strip
         val ids = s.picks.map { it.id }
-        if (was != null) {
+        if (was != null && !stale) {
             val had = was.picks.map { it.id }
             if (ids.isEmpty() && had.isNotEmpty() || ids.isNotEmpty() && had.containsAll(ids)) return
             if (had.isNotEmpty() && now - stripAt < 1_500) return
         }
         strip = s
         stripAt = now
+        stale = false
     }
 
     companion object {
-        /** RAWG searches for one box (its monthly count is shared with the rest of the app). */
+        /** RAWG searches for one box, and for one opening of the camera (its monthly count is shared with the rest of the app). */
         const val SEARCHES = 8
+        const val MOST = 60
         const val UNSURE_MS = 2_500L
         const val LOST_MS = 9_000L
         private const val AWAY_MS = 4_000L

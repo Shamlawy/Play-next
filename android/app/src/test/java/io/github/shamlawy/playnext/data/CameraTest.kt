@@ -40,7 +40,8 @@ class CameraTest {
     }
 
     @Test fun aConsoleAndAnEditionAreCutOffTheName() {
-        assertEquals("Copper Meadow", BoxText.clean("Copper Meadow™ – Nintendo Switch 2 Edition".replace(" Edition", "")))
+        assertEquals("Copper Meadow", BoxText.clean("Copper Meadow™ – Nintendo Switch 2 Edition"))
+        assertEquals("Copper Meadow", BoxText.clean("Copper Meadow™ – Nintendo Switch 2"))
         assertEquals("Copper Meadow", BoxText.clean("Copper Meadow: Digital Deluxe Edition"))
         assertEquals("Copper Meadow", BoxText.clean("Copper Meadow® PS5"))
         assertEquals("Copper Meadow 2", BoxText.clean("Copper Meadow 2 Xbox Series X|S"))
@@ -85,6 +86,33 @@ class CameraTest {
 
     @Test fun twoBoxesAreAsked() {
         assertNull(judge(listOf(line("Moonwell", 300, 90), line("Copper Meadow", 700, 80)), "1|Moonwell|900", "2|Copper Meadow|900").sure)
+    }
+
+    @Test fun theSmallPrintCanSayItsAnotherGame() {
+        val two = arrayOf("1|Copper Meadow|900", "2|Copper Meadow Remake|400", "3|Copper Meadow Part II|300")
+        assertEquals("rawg:1", judge(listOf(line("Copper Meadow", 300, 200)), *two).sure?.id)
+        assertNull("the remake, in small type", judge(listOf(line("Copper Meadow", 300, 200), line("REMAKE", 520, 40)), *two).sure)
+        assertNull("the second part", judge(listOf(line("Copper Meadow", 300, 200), line("Part II", 900, 40)), *two).sure)
+        // the big word alone is also an unknown game's whole name
+        val l = arrayOf("1|Lantern|4", "2|Lantern Forbidden Shore|9000")
+        for (s in listOf(listOf(line("LANTERN", 300, 200), line("Forbidden Shore", 520, 55)), listOf(line("LANTERN", 300, 200)))) {
+            val v = judge(s, *l)
+            assertNull(v.sure)
+            assertTrue("rawg:2" in v.picks.map { it.id })
+        }
+        val mine = BoxMatch.judge(BoxText.of(listOf(line("LANTERN", 300, 200))), listOf(Spot.mine(lib("Lantern Forbidden Shore").games.first())) + Spot.rawg(rawg("1|Lantern|4")))
+        assertNull("the one you have goes on from it", mine.sure)
+    }
+
+    @Test fun anEditionWithItsOwnRecordIsAsked() {
+        val l = arrayOf("1|Copper Meadow|900", "2|Copper Meadow Special Edition|60")
+        val v = judge(listOf(line("Copper Meadow Special Edition", 300, 90)), *l)
+        assertNull(v.sure)
+        assertEquals(setOf("rawg:1", "rawg:2"), v.picks.map { it.id }.toSet())
+        assertEquals("rawg:1", judge(listOf(line("Copper Meadow", 300, 90)), *l).sure?.id)
+        // the console's edition says nothing about which game, and its 2 isn't the sequel's
+        for (s in listOf(listOf(line("Copper Meadow – Nintendo Switch 2 Edition", 300, 90)), listOf(line("Copper Meadow", 300, 90), line("Nintendo Switch 2 Edition", 400, 40))))
+            assertEquals("rawg:1", judge(s, "1|Copper Meadow|900", "2|Copper Meadow 2|800").sure?.id)
     }
 
     @Test fun aMisreadIsNeverSure() {
@@ -187,6 +215,70 @@ class CameraTest {
         r.s.answer("Moonwell", rawg("3|Moonwell 3|900"), true, r.t)
         repeat(8) { v = r.see(*l); assertNull("it could be the third one", v.sure) }
         assertEquals(setOf("my:g0", "rawg:3"), v.strip?.picks?.map { it.id }?.toSet())
+    }
+
+    @Test fun aLongerNameStillBeingLookedUpIsWaitedFor() {
+        val r = Run(lib("Paper Kites"))
+        repeat(3) { r.see(box, answer = found) }
+        // now its second line can be read as well, and that answer takes a while
+        val l = arrayOf(box, line("Rebirth", 400, 70))
+        repeat(8) { assertNull("not before the answer", r.see(*l).sure) }
+        val q = r.asked.last { "Rebirth" in it }
+        r.s.answer(q, rawg("2|Copper Meadow Rebirth|400"), true, r.t)
+        var v = r.see(*l)
+        repeat(4) { if (v.sure == null) v = r.see(*l) }
+        assertEquals("Copper Meadow Rebirth", v.sure?.name)
+    }
+
+    @Test fun everyBoxHasItsOwnSearches() {
+        val r = Run(lib("Paper Kites"))
+        val boxes = listOf("Amber Falls", "Broken Compass", "Silver Harbour", "Distant Thunder", "Endless Orchard")
+        for ((i, t) in boxes.withIndex()) {
+            val l = arrayOf(line(t, 300, 90), line("Quiet river " + ('a' + i).toString().repeat(3), 600, 60), line("Hidden road " + ('m' + i).toString().repeat(3), 800, 50))
+            var ok = false
+            // from one box straight to the next
+            repeat(26) { if (r.see(*l) { q -> if (q == t) rawg("${i + 1}|$t|900") else rawg() }.sure?.name == t) { ok = true; r.s.resume(r.t, false) } }
+            assertTrue("$t, asked ${r.asked}", ok)
+        }
+        assertTrue(r.asked.size <= Sight.MOST)
+    }
+
+    @Test fun oneOpeningHasALimitAndSaysSo() {
+        val r = Run(lib("Paper Kites"))
+        var v = r.see()
+        fun word(i: Int) = "Q" + ('a' + i % 26) + ('a' + i / 26) + "zu" + ('a' + i % 26)
+        repeat(400) { i -> v = r.see(line(word(i / 2), 300, 90)) { rawg() } }
+        assertEquals(Sight.MOST, r.asked.size)
+        repeat(12) { v = r.see(line("Paper Lantern", 300, 90)) { rawg() } }
+        assertTrue(v.strip!!.spent)
+    }
+
+    @Test fun anotherBoxTakesTheOldOnesPicksAway() {
+        val r = Run(lib("Paper Kites"))
+        val a: (String) -> JsonArray? = { q -> if ("Moonwell" in q) rawg("1|Moonwell 4|900", "2|Moonwell 4|700") else rawg() }
+        var v = r.see(line("Moonwell 4", 300, 90), answer = a)
+        repeat(9) { v = r.see(line("Moonwell 4", 300, 90), answer = a) }
+        assertEquals(2, v.strip?.picks?.size)
+        repeat(3) { v = r.see(line("Unheard Of", 300, 90), answer = a) }
+        assertEquals("not under your finger", 2, v.strip?.picks?.size)
+        repeat(9) { v = r.see(line("Unheard Of", 300, 90), answer = a) }
+        assertEquals(0, v.strip?.picks?.size)
+        assertEquals("Unheard Of", v.strip?.typed)
+    }
+
+    @Test fun holdStillDoesNotFlicker() {
+        val r = Run(lib("Paper Kites"))
+        r.see(box)
+        assertTrue(r.see(box).hold)
+        assertTrue("one picture without words", r.see().hold)
+        assertTrue(r.see(box).hold)
+        repeat(3) { r.see() }
+        assertFalse(r.see().hold)
+        // nor is it asked for while there's something to pick
+        var v = r.see(box) { rawg() }
+        repeat(12) { v = r.see(box) { rawg() } }
+        assertNotNull(v.strip)
+        assertFalse(v.hold)
     }
 
     @Test fun theSearchesHaveALimit() {

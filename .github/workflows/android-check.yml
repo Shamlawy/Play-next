@@ -19,6 +19,7 @@ on:
       - "tools/golden.mjs"
       - "tools/android-gen.mjs"
       - "tools/android-smoke.sh"
+      - "tools/android-parts.sh"
       - "tools/compose-check.mjs"
       - "tools/android-rules.mjs"
 permissions:
@@ -57,7 +58,7 @@ jobs:
             # HEAD is GitHub's merge of the PR into its base: parent 1 = the base, so this is exactly what the PR changes
             git diff --no-renames --name-only 'HEAD^1' HEAD > "$RUNNER_TEMP/changed.txt"
             grep -v '^android/parity/' "$RUNNER_TEMP/changed.txt" > "$RUNNER_TEMP/rest.txt" || true
-            if grep -Eq '^(android/|\.github/workflows/android-|tools/(golden|android-gen)\.mjs$|tools/(android-smoke\.sh|compose-check\.mjs|android-rules\.mjs)$)' "$RUNNER_TEMP/rest.txt"; then app=true; else app=false; fi
+            if grep -Eq '^(android/|\.github/workflows/android-|tools/(golden|android-gen)\.mjs$|tools/(android-smoke\.sh|android-parts\.sh|compose-check\.mjs|android-rules\.mjs)$)' "$RUNNER_TEMP/rest.txt"; then app=true; else app=false; fi
             echo "$(wc -l < "$RUNNER_TEMP/changed.txt") files changed; app build needed: $app"
           fi
           echo "app=$app" >> "$GITHUB_OUTPUT"
@@ -162,6 +163,8 @@ jobs:
             echo
             echo "PNGB64-END"
           done
+      - name: "The text reader's parts are in the shrunk app (tools/android-parts.sh)"
+        run: bash "$GITHUB_WORKSPACE/tools/android-parts.sh"
       - name: "16 KB pages: no native code in the APK, or it is 16 KB aligned"
         run: |
           set -euo pipefail

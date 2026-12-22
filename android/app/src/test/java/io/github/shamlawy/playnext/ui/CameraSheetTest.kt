@@ -96,6 +96,7 @@ class CameraSheetTest {
     @Volatile private var box = listOf<OcrLine>()
     @Volatile private var running = false
     @Volatile private var broken = false
+    @Volatile private var silent = false
     private var searches = java.util.concurrent.atomic.AtomicInteger()
 
     private fun line(t: String, top: Int, h: Int) = OcrLine(t, 100f, top.toFloat(), 600f, h.toFloat())
@@ -110,7 +111,7 @@ class CameraSheetTest {
                 if (!on) return@LaunchedEffect
                 if (broken) { failed("Test"); return@LaunchedEffect }
                 ready(true)
-                try { while (true) { say(box); delay(350) } } finally { running = false }
+                try { while (true) { if (!silent) say(box); delay(350) } } finally { running = false }
             }
             // a drawn box on a shelf, so the words over it can be judged
             Box(modifier.background(Brush.verticalGradient(listOf(Pn.steel, Pn.volt2, Pn.steel))), contentAlignment = Alignment.TopCenter) {
@@ -235,6 +236,15 @@ class CameraSheetTest {
         assertEquals("camera", nav.overlay)
         rule.onNodeWithText("2023", substring = true).performClick()
         waitFor("its preview") { deck() && has("Add to queue") }
+        // the camera sees another box in the moment before it stops: no second preview over this one
+        box = listOf(line("COPPER MEADOW", 300, 90))
+        repeat(60) { rule.mainClock.advanceTimeBy(50); shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(4) }
+        assertEquals(1, nav.stack.count { it.startsWith("deck:") })
+        // passing a wrong one by says nothing about it
+        assertTrue(has("Not this one"))
+        rule.onNodeWithText("Not this one").performClick()
+        waitFor("back to the camera") { nav.overlay == "camera" }
+        assertFalse(Kept.nope(Similar.key("Moonwell 4")))
     }
 
     @Test fun theSearchTakesWhatWasRead() {
@@ -270,6 +280,25 @@ class CameraSheetTest {
         show(Nav("add", listOf("camera")))
         waitFor("closed") { nav.stack.isEmpty() }
         assertFalse(running)
+    }
+
+    /** …and a page that was open over it stays: only the camera's own step goes, once you're back at it. */
+    @Test fun aPageOverABroughtBackCameraStays() {
+        show(Nav("add", listOf("camera", "game:a")))
+        rule.mainClock.advanceTimeBy(500)
+        rule.waitForIdle()
+        assertEquals("game:a", nav.stack.last())
+        rule.runOnUiThread { nav = nav.closeAt(1) }
+        waitFor("then it closes") { nav.stack.isEmpty() }
+        assertFalse(running)
+    }
+
+    /** The camera never gives a picture (or the reader can't read any): the search is still offered. */
+    @Test fun noPicturesAtAllStillOffersTheSearch() {
+        rule.mainClock.autoAdvance = false
+        silent = true
+        open()
+        waitFor("offered") { has("Search instead") }
     }
 
     @Test fun anotherTabClosesTheCamera() {
@@ -319,7 +348,7 @@ class CameraSheetTest {
     @Test fun aDroppedPictureWithTwoOfItsNameOpensBoth() {
         show(Nav("home"), 859)
         drop(listOf(line("Moonwell 4", 300, 90)))
-        waitFor("the few it could be") { deck() && has("1 of 3") }
+        waitFor("the few it could be") { deck() && has("1 of 3") && has("Not this one") }
     }
 
     @Test fun aDroppedPictureWithNoNameSaysSo() {

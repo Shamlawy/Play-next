@@ -116,13 +116,21 @@ internal class CameraHold(private val scope: CoroutineScope, lib: () -> Library?
     var look by mutableStateOf(Sight.Look(false, null))
         private set
 
+    /** Nothing is open over the camera: a picture still on its way when something opens is dropped. */
+    @Volatile var live = true
+    @Volatile private var fed = clock()
+
     /** The game it's sure of, on its way to the preview. */
     var sure by mutableStateOf<Suggestion?>(null)
         private set
 
+    /** No picture for a while (the camera is slow to start, or the reader keeps failing) counts as nothing read, so the search is still offered. */
+    fun tick() { if (clock() - fed > 1_500) seen(emptyList()) }
+
     fun seen(l: List<OcrLine>) {
+        fed = clock()
         scope.launch(one) {
-            if (sure != null) return@launch
+            if (sure != null || !live) return@launch
             val v = sight.frame(l, clock())
             sight.ask()?.let { q ->
                 scope.launch {
@@ -131,6 +139,7 @@ internal class CameraHold(private val scope: CoroutineScope, lib: () -> Library?
                 }
             }
             withContext(Dispatchers.Main) {
+                if (!live) return@withContext
                 look = v
                 if (v.sure != null && sure == null) {
                     sure = v.sure
@@ -182,6 +191,11 @@ internal fun CameraSheet(
         if (ok && eyes == Eyes.Denied) eyes = Eyes.Live else if (!ok && eyes == Eyes.Live) eyes = Eyes.Ask
         onPauseOrDispose { light = false }
     }
+    val liveNow by rememberUpdatedState(live)
+    LaunchedEffect(live, eyes) {
+        hold.live = live
+        while (live && eyes == Eyes.Live) { delay(1_000); hold.tick() }
+    }
     // the camera runs on for a moment under the preview rising over it, then stops
     var on by remember { mutableStateOf(live) }
     var had by remember { mutableStateOf(live) }
@@ -204,7 +218,8 @@ internal fun CameraSheet(
         if (sure == null) { lock.snapTo(0f); return@LaunchedEffect }
         if (calm) lock.snapTo(1f) else lock.animateTo(1f, tween(160))
         delay(if (calm) 0 else 90)
-        open(sure)
+        // something else opened meanwhile (one of the picks, a drop): the camera looks again when it closes
+        if (liveNow) open(sure)
     }
     val guard = LocalSwipeGuard.current
     BoxWithConstraints(
@@ -311,6 +326,7 @@ private fun BoxScope.Picks(s: Sight.Strip?, open: (Suggestion) -> Unit, search: 
             modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite },
         )
         if (s.alone) BasicText(if (Games.rawgKey.isEmpty()) Add.NO_KEY else "Offline: only games already in your library can be matched.", style = Type.note)
+        else if (s.spent) BasicText("That's as many games as it looks up in one go. Close the camera and open it again for more.", style = Type.note)
         for (p in s.picks) Pick(p) { Crumbs.tap("a pick", "camera"); Sounds.play(Sfx.Open); open(p.card) }
         EBtn("Search instead", if (s.picks.isEmpty()) Kind.Go else Kind.Plain, Modifier.fillMaxWidth(), icon = "ui:search") { Sounds.play(Sfx.Tap); search(s.typed) }
     }

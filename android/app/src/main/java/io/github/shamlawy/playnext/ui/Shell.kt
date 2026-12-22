@@ -265,6 +265,8 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             step(nav.open(Deck.put(l, i)))
         }
     }
+    // the games a picture could be: one of them is right, the others aren't "not for you"
+    val openWhich by rememberUpdatedState { l: List<io.github.shamlawy.playnext.data.Suggestion> -> if (l.isNotEmpty()) step(nav.open(Deck.put(l, 0, which = true))) }
     // something shared (it waits for your games) or dropped: looked up, then its preview, over wherever you are
     val note = { t: String -> edited = PageToast(t, (edited?.n ?: 0) + 1) }
     val take = { h: Handed, drop: Boolean ->
@@ -305,7 +307,7 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
             }
             is HandOver.Result.Some -> {
                 Sounds.play(Sfx.Open)
-                openDeck(r.l, 0)
+                openWhich(r.l)
             }
             is HandOver.Result.Unsure -> ask(r.name, NO_GAME)
             is HandOver.Result.Offline -> ask(r.name, "Couldn't look that up: no answer. Try again in a moment.")
@@ -537,8 +539,9 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
                         } else if (sheet == "camera") {
                             val camLib = (games as? Games.State.Ready)?.lib
                             // brought back by Android after it closed the app: the camera never starts without a tap
-                            if (!CameraHold.tapped || camLib == null) LaunchedEffect(Unit) { step(nav.closeAt(s)) }
-                            else CameraSheet(m, camLib, live = nav.overlay == sheet, clock, preview = { x -> openDeck(listOf(x), 0) }, search = { t ->
+                            // (once it's on top: a page you had open over it stays)
+                            if (!CameraHold.tapped || camLib == null) LaunchedEffect(nav.overlay == sheet) { if (nav.overlay == sheet) step(nav.closeAt(s)) }
+                            else CameraSheet(m, camLib, live = nav.overlay == sheet, clock, preview = { x -> openWhich(listOf(x)) }, search = { t ->
                                 step(nav.closeAt(s))
                                 if (t.isNotEmpty()) AddForm.ask = t
                             }) { step(nav.closeAt(s)) }

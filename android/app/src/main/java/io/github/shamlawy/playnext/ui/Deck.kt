@@ -108,7 +108,8 @@ import kotlin.math.abs
 @Stable
 internal object Deck {
     @Stable
-    class Open(val list: List<Suggestion>, start: Int) {
+    /** [which]: they're the games a picture could be, one of them right: adding one is the end of it, and passing one by says nothing about it. */
+    class Open(val list: List<Suggestion>, start: Int, val which: Boolean = false) {
         var i by mutableIntStateOf(start.coerceIn(0, maxOf(0, list.lastIndex)))
 
         /** A game of it went to your Queue (the camera under it closes with it then). */
@@ -118,9 +119,9 @@ internal object Deck {
     private val decks = LinkedHashMap<String, Open>()
 
     /** A deck on [l] at [i]: its step for [Nav]. Main thread only. */
-    fun put(l: List<Suggestion>, i: Int): String {
+    fun put(l: List<Suggestion>, i: Int, which: Boolean = false): String {
         val step = "deck:" + System.nanoTime()
-        decks[step] = Open(l, i)
+        decks[step] = Open(l, i, which)
         while (decks.size > 6) decks.remove(decks.keys.first())
         return step
     }
@@ -321,8 +322,8 @@ internal fun PreviewDeck(o: Deck.Open, lib: Library, now: () -> Long, close: () 
         }
     }
     // decided: the next one, or on the last the card as it is now and the way out a moment later
-    val next: () -> Unit = {
-        if (o.i < o.list.lastIndex) step(1, true) else {
+    val next = { done: Boolean ->
+        if (!done && o.i < o.list.lastIndex) step(1, true) else {
             card.rest()
             hands.last = true
             scope.launch { delay(700); shut() }
@@ -337,10 +338,11 @@ internal fun PreviewDeck(o: Deck.Open, lib: Library, now: () -> Long, close: () 
             card.flying -> Unit
             hands.last || it.key in Suggest.busy.value -> card.rest()
             Suggest.have(lib, it, Games::practiced) != null -> if (o.i < o.list.lastIndex) step(1, false) else card.rest()
+            dir < 0 && o.which -> { Crumbs.tap("not this one", "game preview"); next(false) }
             dir < 0 -> {
                 Crumbs.tap("not for me", "game preview")
                 Deck.nope(it, now())
-                next()
+                next(false)
             }
             else -> {
                 Crumbs.tap("add", "game preview")
@@ -350,7 +352,7 @@ internal fun PreviewDeck(o: Deck.Open, lib: Library, now: () -> Long, close: () 
                     back.cancel()
                     if (ok) o.added = true
                     // you may have looked on meanwhile: then the card on screen stays as it is
-                    if (o.list.getOrNull(o.i) === it) { if (ok) next() else card.rest() }
+                    if (o.list.getOrNull(o.i) === it) { if (ok) next(o.which) else card.rest() }
                 }
             }
         }
@@ -418,11 +420,11 @@ internal fun PreviewDeck(o: Deck.Open, lib: Library, now: () -> Long, close: () 
                         if (story.isNotEmpty()) OpenText(story, DyType.q.copy(fontSize = 14.sp, lineHeight = 21.sp, color = Pn.ice), true, TextMove.ABOUT)
                         else BasicText(Suggest.waiting(info), style = DyType.q)
                     }
-                    Acts(have, wait, { have?.let { g -> Crumbs.tap("in your library", "game preview"); openGame(g.id) } }, { decide(1) }, {
+                    Acts(have, wait, if (o.which) "Not this one" else "Not for me", { have?.let { g -> Crumbs.tap("in your library", "game preview"); openGame(g.id) } }, { decide(1) }, {
                         Crumbs.tap("trailer", "game preview"); Sounds.play(Sfx.Tap); openTrailer(ctx, x.name)
                     }) { decide(-1) }
                     if (have == null) BasicText(
-                        "Swipe right to add, left if it's not for you",
+                        if (o.which) "Swipe right to add it, left if it's another one" else "Swipe right to add, left if it's not for you",
                         style = DyType.small.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center),
                         modifier = Modifier.padding(top = 10.dp).fillMaxWidth(),
                     )
@@ -529,7 +531,7 @@ private fun Fact(text: String, ink: Color? = null) {
 
 /** The buttons: Add to queue (or In your library ›), Trailer, Not for me; the first on its own line when they don't fit side by side. */
 @Composable
-private fun Acts(have: Game?, busy: Boolean, open: () -> Unit, add: () -> Unit, trailer: () -> Unit, nope: () -> Unit) {
+private fun Acts(have: Game?, busy: Boolean, no: String, open: () -> Unit, add: () -> Unit, trailer: () -> Unit, nope: () -> Unit) {
     BoxWithConstraints(Modifier.padding(top = 14.dp).fillMaxWidth()) {
         val one = have != null || maxWidth >= ONE_ROW
         val main = @Composable { m: Modifier ->
@@ -538,7 +540,7 @@ private fun Acts(have: Game?, busy: Boolean, open: () -> Unit, add: () -> Unit, 
         }
         val rest = @Composable { m: Modifier ->
             EBtn("Trailer", Kind.Plain, m, icon = "ui:play", onClick = trailer)
-            if (have == null) EBtn("Not for me", Kind.Plain, m, enabled = !busy, onClick = nope)
+            if (have == null) EBtn(no, Kind.Plain, m, enabled = !busy, onClick = nope)
         }
         if (one) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             main(Modifier.weight(1.4f))

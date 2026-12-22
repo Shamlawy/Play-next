@@ -3,12 +3,14 @@ package io.github.shamlawy.playnext.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.util.Size
 import androidx.annotation.OptIn
 import androidx.camera.compose.CameraXViewfinder
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -31,6 +33,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
@@ -41,11 +45,12 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.shamlawy.playnext.data.OcrLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.math.max
 
@@ -55,10 +60,12 @@ import kotlin.math.max
  * manifest). Its library sends Google anonymous counts of its use, as the first screen says.
  */
 internal object BoxReader {
-    private val started = AtomicBoolean(false)
+    private var started = false
 
+    /** Started once (twice would throw), and one at a time: the camera and a dropped picture can both be first. */
+    @Synchronized
     fun open(ctx: Context): TextRecognizer {
-        if (started.compareAndSet(false, true)) MlKit.initialize(ctx.applicationContext)
+        if (!started) { MlKit.initialize(ctx.applicationContext); started = true }
         return TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
 
@@ -119,6 +126,12 @@ internal fun interface Eye {
 private object PhoneEye : Eye {
     private const val EVERY_MS = 330L
 
+    /** An error that lasts this long is shown (a camera changing hands says one for a moment). */
+    private const val BAD_MS = 2_000L
+
+    /** Pictures in a row the reader couldn't read (about 4 s) before it says so. */
+    private const val BAD_READS = 12
+
     @Composable
     override fun View(modifier: Modifier, on: Boolean, light: Boolean, seen: (List<OcrLine>) -> Unit, ready: (Boolean) -> Unit, failed: (String) -> Unit) {
         val ctx = LocalContext.current
@@ -130,7 +143,8 @@ private object PhoneEye : Eye {
         val failedNow by rememberUpdatedState(failed)
         var request by remember { mutableStateOf<SurfaceRequest?>(null) }
         var camera by remember { mutableStateOf<Camera?>(null) }
-        val reads = remember { Reads { seenNow(it) } }
+        val bad = remember { MutableStateFlow<String?>(null) }
+        val reads = remember { Reads({ seenNow(it) }) { bad.value = "reader" } }
         val preview = remember { Preview.Builder().build() }
         val analysis = remember {
             ImageAnalysis.Builder()
@@ -139,30 +153,54 @@ private object PhoneEye : Eye {
                 .build()
         }
         DisposableEffect(Unit) { onDispose { analysis.clearAnalyzer(); reads.close() } }
-        // held another way round (or folded): the words are read upright again
-        LaunchedEffect(turn) {
-            val r = view.display?.rotation ?: return@LaunchedEffect
-            preview.targetRotation = r
-            analysis.targetRotation = r
+        // held another way round (or folded): the words are read upright again. Upside down changes no Configuration,
+        // only the display says so
+        DisposableEffect(turn) {
+            val dm = ctx.getSystemService(DisplayManager::class.java)
+            val upright = {
+                view.display?.rotation?.let { r ->
+                    preview.targetRotation = r
+                    analysis.targetRotation = r
+                }
+            }
+            val l = object : DisplayManager.DisplayListener {
+                override fun onDisplayAdded(id: Int) = Unit
+                override fun onDisplayRemoved(id: Int) = Unit
+                override fun onDisplayChanged(id: Int) { upright() }
+            }
+            upright()
+            dm.registerDisplayListener(l, null)
+            onDispose { dm.unregisterDisplayListener(l) }
         }
         LaunchedEffect(on, owner) {
             if (!on) return@LaunchedEffect
             var p: ProcessCameraProvider? = null
+            var c: Camera? = null
+            // opening doesn't throw when another app has the camera or it's switched off: its state says so
+            val state = Observer<CameraState> { s -> bad.value = s.error?.let { "state ${it.code}" } }
+            bad.value = null
             try {
                 p = ProcessCameraProvider.awaitInstance(ctx)
                 reads.start(ctx)
                 preview.setSurfaceProvider { request = it }
                 analysis.setAnalyzer(reads.thread, reads)
-                val c = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                c = p.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                 camera = c
                 readyNow(c.cameraInfo.hasFlashUnit())
-                awaitCancellation()
+                c.cameraInfo.cameraState.observeForever(state)
+                bad.collectLatest { why ->
+                    if (why == null) return@collectLatest
+                    delay(BAD_MS)
+                    // in the background it's closed anyway
+                    if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) failedNow(why)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 failedNow(e.javaClass.simpleName)
             } finally {
                 camera = null
+                c?.cameraInfo?.cameraState?.removeObserver(state)
                 p?.unbind(preview, analysis)
             }
         }
@@ -177,14 +215,22 @@ private object PhoneEye : Eye {
     }
 
     /** Reads the newest picture, one at a time, no more often than [EVERY_MS]. */
-    private class Reads(val out: (List<OcrLine>) -> Unit) : ImageAnalysis.Analyzer {
+    private class Reads(val out: (List<OcrLine>) -> Unit, val broken: () -> Unit) : ImageAnalysis.Analyzer {
         val thread = Executors.newSingleThreadExecutor()
         @Volatile var aspect = 0f
         @Volatile private var reader: TextRecognizer? = null
         @Volatile private var shut = false
         private var last = 0L
+        @Volatile private var misses = 0
 
-        suspend fun start(ctx: Context) = withContext(Dispatchers.Default) { if (reader == null && !shut) reader = BoxReader.open(ctx) }
+        suspend fun start(ctx: Context) = withContext(Dispatchers.Default) {
+            misses = 0
+            if (reader == null && !shut) reader = BoxReader.open(ctx)
+            // closed while it was starting
+            if (shut) reader?.close()
+        }
+
+        private fun missed() { if (++misses == BAD_READS && !shut) broken() }
 
         @OptIn(ExperimentalGetImage::class)
         override fun analyze(image: ImageProxy) {
@@ -198,11 +244,13 @@ private object PhoneEye : Eye {
             val h = if (deg % 180 == 0) image.height else image.width
             try {
                 r.process(InputImage.fromMediaImage(pic, deg))
-                    .addOnSuccessListener(direct) { t -> if (!shut) out(OcrLine.seen(BoxReader.lines(t), w.toFloat(), h.toFloat(), aspect)) }
+                    .addOnSuccessListener(direct) { t -> misses = 0; if (!shut) out(OcrLine.seen(BoxReader.lines(t), w.toFloat(), h.toFloat(), aspect)) }
+                    .addOnFailureListener(direct) { missed() }
                     .addOnCompleteListener(direct) { image.close() }
             } catch (_: Exception) {
                 // the reader closed between two pictures
                 image.close()
+                missed()
             }
         }
 

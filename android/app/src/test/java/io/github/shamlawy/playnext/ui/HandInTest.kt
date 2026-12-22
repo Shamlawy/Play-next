@@ -241,6 +241,8 @@ class HandInTest {
     }
 
     @Test fun whatsInADrop() {
+        assertTrue(Drops.toPage("https://example.com/games/copper.meadow"))
+        assertFalse(Drops.toPage("https://example.com/a/box.JPG?w=400") || Drops.toPage("data:image/png;base64,xx"))
         val a = Drops.handed(listOf(Drops.Item("https://example.com/q", "<p><a href=\"https://example.com/q\"><b>Copper</b> Meadow</a>", null)))!!
         assertEquals("Copper Meadow" to "https://example.com/q", a.title to a.link)
         assertEquals("https://example.com/q", Drops.handed(listOf(Drops.Item(null, null, "https://example.com/q")))!!.link)

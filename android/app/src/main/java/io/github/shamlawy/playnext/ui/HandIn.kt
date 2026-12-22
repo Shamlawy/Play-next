@@ -138,6 +138,11 @@ internal object HandIn {
 
 /** Reading a drop: which ones to take and what's in them. */
 internal object Drops {
+    private val PICTURE = Regex("(?i)^(?:data|blob):|\\.(?:png|jpe?g|webp|gif|avif|bmp)(?:[?#].*)?$")
+
+    /** Whether [link] leads to a page, not just to a picture's file. */
+    fun toPage(link: String) = !PICTURE.containsMatchIn(link)
+
     /** Links, words and pictures. */
     fun takes(types: Collection<String>) = types.any { it.startsWith("text/") || it.startsWith("image/") }
 
@@ -204,8 +209,8 @@ internal fun Modifier.takesDrops(picture: (Uri, () -> Unit) -> Unit, take: (Hand
                 val l = Drops.items(e.clipData)
                 Crumbs.add("dropped ${l.size}: " + event.mimeTypes().sorted().joinToString(" ").take(80))
                 val h = Drops.handed(l)
-                // a link says more than the picture dragged with it; a picture on its own is read
-                val pic = if (h?.link == null && event.mimeTypes().any { it.startsWith("image/") }) Drops.picture(l) else null
+                // a link says more than the picture dragged with it, unless it's only the picture's own address
+                val pic = if (h?.link?.let(Drops::toPage) != true && event.mimeTypes().any { it.startsWith("image/") }) Drops.picture(l) else null
                 if (pic == null) takeNow(h) else {
                     // Android's leave to open this one picture, asked for before it's read and given back after
                     val leave = runCatching { activity?.requestDragAndDropPermissions(e) }.getOrNull()
