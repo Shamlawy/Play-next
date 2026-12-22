@@ -76,6 +76,15 @@ object Lookup {
     /** The line when RAWG found another game: nothing changed, and how to use it anyway. */
     fun notSure(f: Found.Game): String = "Nothing changed — ${f.why}, which isn't this game. If it really is, use it anyway and it'll remember the match."
 
+    /** `autoAbout` for one game: RAWG was asked (`aboutTry2`), and when it's surely this game its number and description, never over yours. */
+    fun about(g: io.github.shamlawy.playnext.data.Game, f: Found.Game): Map<String, JsonElement> {
+        val m = linkedMapOf<String, JsonElement>("aboutTry2" to JsonPrimitive(1))
+        if (!f.sure) return m
+        if (Backup.truthy(f.id) && !Backup.truthy(g["rawgId"])) m["rawgId"] = f.id
+        if (f.about.isNotEmpty() && Backup.str(g["about"]).isEmpty()) m["about"] = JsonPrimitive(f.about.take(1500))
+        return m
+    }
+
     private fun norm(x: String) = x.lowercase().replace(Regex("[^a-z0-9]"), "")
     private val GENRE_BY_NORM: Map<String, String> by lazy { Web.GENRE_GROUPS.flatMap { it.second }.associateBy { norm(it) } }
 

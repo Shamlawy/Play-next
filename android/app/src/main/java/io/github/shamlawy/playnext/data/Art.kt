@@ -101,11 +101,11 @@ object Art {
         return t
     }
 
-    /** What Auto-pick says once it has its answer, and the jobs it filled ("art", "hero", "cover"). */
-    fun autoSay(t: Top?): Pair<String, List<String>> {
+    /** What Auto-pick says once it has its answer, and the jobs it filled ("art", "hero", "cover"); [adding]: nothing to Save on Add. */
+    fun autoSay(t: Top?, adding: Boolean = false): Pair<String, List<String>> {
         if (t == null) return NOTHING to emptyList()
         val got = listOf("art" to t.art, "hero" to t.hero, "cover" to t.cover).filter { it.second.isNotEmpty() }.map { it.first }
-        return (if (got.isNotEmpty()) "Matched “${t.name}” and filled ${got.size} of 3. Tap Save to keep them." else "Matched “${t.name}” but it has no artwork yet.") to got
+        return (if (got.isNotEmpty()) "Matched “${t.name}” and filled ${got.size} of 3.${if (adding) "" else " Tap Save to keep them."}" else "Matched “${t.name}” but it has no artwork yet.") to got
     }
 
     /** `sgdbPut(role, u)` on the draft: the picture and its link box (a typed link wins on Save), a backdrop back on. */

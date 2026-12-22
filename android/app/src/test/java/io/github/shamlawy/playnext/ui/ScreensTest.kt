@@ -256,7 +256,40 @@ class ScreensTest {
     @Test fun editPlayed412() = shot("edit-played", 412, ready = editOpen("Scores", "Played")) { Shell(Nav("games", listOf("game:f", "edit:f")), ready, go = {}) }
     @Test fun editLook412() = shot("edit-look", 412, ready = editOpen("Look", "Cover and colour")) { Shell(Nav("games", listOf("game:b", "edit:b")), ready, go = {}) }
     /** Look › Art from SteamGridDB and the stores after Browse (piece 2b): a chip per place, a row per job, each tile's place and size. */
-    @Test fun editArt412() {
+    @Test fun editArt412() = withArt {
+        shot("edit-art", 412, ready = {
+            editOpen("Look", "Art from SteamGridDB and the stores")()
+            browse()
+        }) { Shell(Nav("games", listOf("game:b", "edit:b")), ready, go = {}) }
+    }
+
+    /** Add's Look step after Browse (Phase 4 piece 2) with a backdrop and a logo picked: the three places on top, the tiles marked. */
+    private fun addArt(width: Int) = withArt {
+        filled(2)
+        shot("add-art", width, ready = {
+            browse()
+            rule.onNodeWithContentDescription("Xbox · 4K backdrop · 3840×2160").performScrollTo().performClick()
+            // a tile in a sideways row doesn't scroll the page by itself (L331)
+            rule.onNodeWithText("Upload a picture").performScrollTo()
+            rule.onNodeWithContentDescription("PlayStation · Logo · 800×300").performClick()
+            rule.onNodeWithText("Browse and choose").performScrollTo()
+        }, content = tab("add"))
+    }
+    @Test fun addArt412() = addArt(412)
+    @Test fun addArt859() = addArt(859)
+
+    private fun browse() {
+        rule.onNodeWithText("Browse and choose").performClick()
+        // the fake answer comes back on a background thread: on a slow CI machine 600ms of test clock passed
+        // before it landed and the shot caught the half-loaded list, so wait for its chips in real time
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("All 7").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+    }
+
+    /** The stores answer with seven made-up pictures (SteamGridDB with none), each decoded where it's asked. */
+    private fun withArt(body: () -> Unit) {
         val px = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
         fun pic(s: String, r: String, w: Int, h: Int, k: String) = """{"s":"$s","r":"$r","u":"https://x/$s$r$w.jpg","th":"$px","w":$w,"h":$h,"k":"$k"}"""
         val pics = listOf(pic("st", "cover", 600, 900, "Library cover"), pic("ps", "cover", 1440, 2160, "Portrait"), pic("xb", "hero", 3840, 2160, "4K backdrop"),
@@ -272,16 +305,7 @@ class ScreensTest {
         io.github.shamlawy.playnext.data.ArtNet.get = { 200 to "{\"data\":[]}" }
         io.github.shamlawy.playnext.data.ArtNet.post = { _, _ -> 200 to """{"ok":true,"found":{},"pics":[${pics.joinToString(",")}]}""" }
         try {
-            shot("edit-art", 412, ready = {
-                editOpen("Look", "Art from SteamGridDB and the stores")()
-                rule.onNodeWithText("Browse and choose").performClick()
-                // the fake answer comes back on a background thread: on a slow CI machine 600ms of test clock passed
-                // before it landed and the shot caught the half-loaded list, so wait for its chips in real time
-                rule.waitUntil(10_000) { rule.onAllNodesWithText("All 7").fetchSemanticsNodes().isNotEmpty() }
-                rule.waitForIdle()
-                rule.mainClock.advanceTimeBy(600)
-                rule.waitForIdle()
-            }) { Shell(Nav("games", listOf("game:b", "edit:b")), ready, go = {}) }
+            body()
         } finally {
             io.github.shamlawy.playnext.data.ArtNet.get = { url -> io.github.shamlawy.playnext.net.Net.call(okhttp3.Request.Builder().url(url).build()) { it.code to it.body.string() } }
             io.github.shamlawy.playnext.data.ArtNet.post = { url, body -> io.github.shamlawy.playnext.net.Net.call(io.github.shamlawy.playnext.net.Net.postJson(url, body)) { it.code to it.body.string() } }

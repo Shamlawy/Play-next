@@ -2,6 +2,7 @@
 # checked: the caller passes the same object until it really changes (a new backup, a new day, a new list).
 AddGames.lib: Library
 AddPage.ready: Ready
+ArtGroup.scope: CoroutineScope?
 AsOf.r: Ready
 Back.g: Game
 Back.q: Queue
@@ -50,6 +51,7 @@ GameLists.g: Game
 GameLists.lib: Library
 GamePage.from: FlyFrom?
 GamePage.g: Game
+GamesDatabaseCard.lib: Library
 Genres.tags: List<Pair<String, Int>>
 Head.g: Game
 Head.page: Page

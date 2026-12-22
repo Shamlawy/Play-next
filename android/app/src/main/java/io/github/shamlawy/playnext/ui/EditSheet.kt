@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import io.github.shamlawy.playnext.data.Art
+import io.github.shamlawy.playnext.data.Add
 import io.github.shamlawy.playnext.data.ArtNet
 import io.github.shamlawy.playnext.data.Lookup
 import androidx.compose.foundation.background
@@ -837,24 +838,25 @@ private fun CoverGroup(c: Ctx) {
 /** The colour row (`swatchRow`): the palette round the colour wheel, greys last; a pick is yours (`colourHand`). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Swatches(c: Ctx, auto: Boolean = true) {
+internal fun Swatches(c: Ctx, from: (Edit.Draft) -> String = { Art.autoSrc(c.g, it) }) {
     val cur = Game.hex(c.d.str("colour"))
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val now by rememberUpdatedState(c)
+    val art by rememberUpdatedState(from)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        // ✨ first: back to the art's colour, read now from the cover the form has (v294); Add has none
-        if (auto) {
+        // ✨ first: back to the art's colour, read now from the picture the form has ([from]: Edit's cover, v294)
+        run {
             val fromArt = Art.colourAuto(c.d.g)
             Box(
                 Modifier.size(Pn.touch).clickable(role = Role.RadioButton) {
                     Sounds.play(Sfx.Tap)
-                    val src = Art.autoSrc(now.g, now.cur())
+                    val src = art(now.cur())
                     now.set(now.cur().setAll(mapOf("colourHand" to JsonPrimitive(false), "colourOf" to JsonPrimitive(""))))
                     scope.launch {
                         val col = EditPics.colour(ctx, src)
                         // only while it's still the same picture and no swatch was picked meanwhile
-                        if (Art.autoSrc(now.g, now.cur()) == src && !Backup.truthy(now.cur()["colourHand"])) now.set(now.cur().setAll(Art.autoColour(src, col)))
+                        if (art(now.cur()) == src && !Backup.truthy(now.cur()["colourHand"])) now.set(now.cur().setAll(Art.autoColour(src, col)))
                     }
                 }.semantics { selected = fromArt; contentDescription = "Colour from the game's art" },
                 contentAlignment = Alignment.Center,
@@ -995,72 +997,93 @@ private fun ask(c: Ctx, title: String): ArtNet.Ask {
 private fun searchTitle(c: Ctx): String = c.d.typed("title", c.g.title).trim().ifEmpty { c.g.title }
 
 /**
+ * Where Auto-pick and Browse stand: the line, what was found, the place shown, the pictures that wouldn't load. Edit's
+ * lives as long as its sheet; Add keeps one with its form, so another tab or step never loses the pictures.
+ */
+@androidx.compose.runtime.Stable
+internal class ArtPicks(private val note: String) {
+    var line by mutableStateOf(note)
+    var found by mutableStateOf<ArtNet.Found?>(null)
+    var only by mutableStateOf("")
+    var picked by mutableStateOf<String?>(null)
+    val dead = mutableStateListOf<String>()
+    var job: kotlinx.coroutines.Job? = null
+
+    /** Another game: the search still running is dropped with everything it found. */
+    fun clear() {
+        job?.cancel()
+        job = null
+        line = note
+        found = null
+        only = ""
+        picked = null
+        dead.clear()
+    }
+}
+
+/**
  * Art from SteamGridDB and the stores (`#e-sgauto`, `#e-sgdb`): Auto-pick all fills the logo, backdrop and cover with
- * the sharpest picks; Browse and choose shows every picture, a chip per place, a row per job, each with its size.
+ * the sharpest picks; Browse and choose shows every picture, a chip per place, a row per job, each with its size. Add's
+ * Look step has it too ([adding]): nothing there waits for Save, and the pictures go into Add's form ([Add.put]).
  */
 @Composable
-private fun ArtGroup(c: Ctx) {
-    val scope = rememberCoroutineScope()
+internal fun ArtGroup(c: Ctx, p: ArtPicks = remember { ArtPicks(Art.NOTE) }, scope: kotlinx.coroutines.CoroutineScope = rememberCoroutineScope(), adding: Boolean = false) {
     val now by rememberUpdatedState(c)
-    var line by remember { mutableStateOf(Art.NOTE) }
-    var found by remember { mutableStateOf<ArtNet.Found?>(null) }
-    var only by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf<String?>(null) }
-    val dead = remember { mutableStateListOf<String>() }
-    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         EBtn("Auto-pick all", Kind.Go, Modifier.weight(1f), icon = "ui:spark") {
             val t = searchTitle(now)
-            if (t.isEmpty()) { line = Art.NO_TITLE; return@EBtn }
-            line = Art.PICKING
-            job?.cancel()
-            job = scope.launch {
+            if (t.isEmpty()) { p.line = Art.NO_TITLE; return@EBtn }
+            p.line = Art.PICKING
+            p.job?.cancel()
+            p.job = scope.launch {
                 val (top, err) = ArtNet.auto(ask(now, t))
-                if (err != null) { line = err; return@launch }
-                val (say, got) = Art.autoSay(top)
-                if (top != null && got.isNotEmpty()) now.set(now.cur().setAll(Art.putTop(top)))
-                line = say
+                if (err != null) { p.line = err; return@launch }
+                val (say, got) = Art.autoSay(top, adding)
+                if (top != null && got.isNotEmpty()) now.set(now.cur().setAll(if (adding) Add.putTop(top, t) else Art.putTop(top)))
+                p.line = say
                 Sounds.play(Sfx.Add)
             }
         }
         EBtn("Browse and choose", Kind.Plain, Modifier.weight(1f)) {
             val t = searchTitle(now)
-            found = null
-            if (t.isEmpty()) { line = Art.NO_TITLE; return@EBtn }
-            line = Art.LOOKING
-            job?.cancel()
-            job = scope.launch {
+            p.found = null
+            if (t.isEmpty()) { p.line = Art.NO_TITLE; return@EBtn }
+            p.line = Art.LOOKING
+            p.job?.cancel()
+            p.job = scope.launch {
                 val f = ArtNet.browse(ask(now, t))
-                only = ""
-                dead.clear()
-                found = f
-                line = Art.browseSay(f.pics, f.sgErr, f.old)
+                p.only = ""
+                p.dead.clear()
+                p.found = f
+                p.line = Art.browseSay(f.pics, f.sgErr, f.old)
             }
         }
     }
-    Note(line)
-    val f = found ?: return
+    Note(p.line)
+    val f = p.found ?: return
     if (f.pics.isEmpty()) return
     val counts = remember(f) { Art.counts(f.pics) }
     if (counts.size > 1) {
-        Chips(listOf("" to "All ${f.pics.size}") + counts.map { (k, n, m) -> k to "$n $m" }, only) {
+        Chips(listOf("" to "All ${f.pics.size}") + counts.map { (k, n, m) -> k to "$n $m" }, p.only) {
             Sounds.play(Sfx.Tap)
-            only = it
+            p.only = it
         }
     }
     val rows = remember(f) { Art.rows(f.pics) }
     for ((row, list) in rows) {
-        val shown = list.filter { (only.isEmpty() || it.s == only) && it.u !in dead }
+        val shown = list.filter { (p.only.isEmpty() || it.s == p.only) && it.u !in p.dead }
         if (shown.isEmpty()) continue
         Label(row.second)
-        key(row.first, only) {
+        key(row.first, p.only) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                items(shown, key = { it.u }) { p ->
-                    PickTile(p, row.third, p.u == picked, gone = { dead += p.u }) {
+                items(shown, key = { it.u }) { pic ->
+                    // on Add every job's own pick is marked (nothing is saved yet to show it anywhere else)
+                    val on = if (adding) Add.pic(c.d, pic.role) == pic.u else pic.u == p.picked
+                    PickTile(pic, row.third, on, gone = { p.dead += pic.u }) {
                         Sounds.play(Sfx.Tap)
-                        now.set(now.cur().setAll(Art.put(p.role, p.u)))
-                        picked = p.u
-                        now.say(Art.PICKED)
+                        now.set(now.cur().setAll(if (adding) Add.put(pic.role, pic.u, searchTitle(now)) else Art.put(pic.role, pic.u)))
+                        p.picked = pic.u
+                        now.say(if (adding) Add.PICKED else Art.PICKED)
                     }
                 }
             }

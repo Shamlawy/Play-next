@@ -95,6 +95,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
@@ -115,6 +116,9 @@ object AddForm {
     var steamMsg by mutableStateOf("")
     var steamPics by mutableStateOf<List<Art.Pic>>(emptyList())
     var steamFor by mutableStateOf("")
+
+    /** Look's Auto-pick and Browse: what they found stays while you visit another step or tab. */
+    internal val picks = ArtPicks(Add.ART_NOTE)
 
     /** The share already put in the search box (a new one replaces it). */
     var shared: Shared? = null
@@ -142,11 +146,17 @@ object AddForm {
         hits = emptyList()
         qMsg = ""
         fMsg = ""
+        asked++
+        clearPics()
+    }
+
+    /** The Steam box and Look's found pictures start again: they were another game's (or it's been added, M4). */
+    fun clearPics() {
         steamMsg = ""
         steamPics = emptyList()
         steamFor = ""
-        asked++
         steamAsked++
+        picks.clear()
     }
 }
 
@@ -176,6 +186,7 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
     val titleAt = remember { BringIntoViewRequester() }
     val c = Ctx(lib, Add.NONE_YET, null, f.d, { f.d = it }, { f.fMsg = it ?: "" }) { f.d }
 
+    val ctx = LocalContext.current
     val add = add@{
         val t = now()
         if (t - f.addedAt < 800) return@add
@@ -188,6 +199,7 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
         f.addedAt = t
         Crumbs.tap("add", "add")
         Games.change(a.edits)
+        FillIns.added(ctx, a.game.id)
         Sounds.play(Sfx.Add)
         // "Played it": the PLAYED stamp, as the web's `syncPlayed` shows it
         if (a.game.rawState == "played") Moment.finished(a.game)
@@ -212,6 +224,7 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
     }
     val fill = { h: Add.Hit ->
         val (nd, qs, fs) = Add.fill(h, f.d, now(), zone)
+        if (Add.otherGame(h, f.d)) f.clearPics()
         f.d = nd
         f.qMsg = qs
         f.fMsg = fs
@@ -231,6 +244,17 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
     LaunchedEffect(steamTyped) {
         val id = Add.steamId(steamTyped) ?: return@LaunchedEffect
         if (f.d.str("steamId") != id) f.d = f.d.set("steamId", JsonPrimitive(id))
+    }
+
+    // the colour follows the picture by itself until you pick one (Edit's colour job, before the add)
+    val colSrc = Add.colourSrc(f.d)
+    val byHand = Backup.truthy(f.d["colourHand"])
+    LaunchedEffect(colSrc, byHand) {
+        if (byHand || colSrc.isEmpty() || f.d.str("colourOf") == Art.colKey(colSrc)) return@LaunchedEffect
+        // a link still being typed
+        delay(400)
+        val col = EditPics.colour(ctx, colSrc) ?: return@LaunchedEffect
+        if (Add.colourSrc(f.d) == colSrc && !Backup.truthy(f.d["colourHand"])) f.d = f.d.setAll(Art.autoColour(colSrc, col))
     }
 
     val steps = @Composable {
@@ -396,10 +420,15 @@ private fun HitCard(h: Add.Hit, modifier: Modifier, pick: () -> Unit, add: () ->
     }
 }
 
-/** Step 2 (`.astep[data-s=2]`): the cover's link, an upload (its colour read too), the colours. */
+/**
+ * Step 2 (`.astep[data-s=2]`): the three pictures so far, Edit's Auto-pick and Browse (new on Add, Phase 4 piece 2), the
+ * cover's link, an upload, the colours.
+ */
 @Composable
 private fun LookStep(c: Ctx) {
     val f = AddForm
+    Slots(f.d) { role -> f.d = f.d.setAll(Add.put(role, "", Add.title(f.d))) }
+    ArtGroup(c, f.picks, f.scope, adding = true)
     Field(c, "img", "Cover image URL", "", hint = "Filled in by search, or paste your own")
     Label("Or upload a file — better offline, and I can read its colour")
     UploadBtn("Upload a picture", EditPics.coverW(Backup.str(c.lib["coverQ"])), 80, true, reading = { f.fMsg = "Reading…" }, failed = { f.fMsg = it }) { up ->
@@ -410,8 +439,50 @@ private fun LookStep(c: Ctx) {
         f.fMsg = "Image ready — ${up.w}px wide, ${up.kb} KB" + (if (up.colour != null) ", colour taken from the art." else "")
     }
     Label("Colour")
-    // the web's Add has no "from the art" swatch: the colour comes from the picture you upload
-    Swatches(c, auto = false)
+    // the "from the art" swatch reads the picture the form has (the web's Add has none; Edit's does)
+    Swatches(c, from = Add::colourSrc)
+}
+
+/** The outline of a place with nothing in it yet (the empty preview's). */
+private fun Modifier.dashed(round: androidx.compose.ui.unit.Dp): Modifier = drawBehind {
+    val r = round.toPx()
+    drawRoundRect(Pn.line2, cornerRadius = CornerRadius(r, r), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+}
+
+private val SLOTS = listOf("cover" to "Cover", "hero" to "Backdrop", "art" to "Logo")
+
+/**
+ * The pictures the game will be added with, one place each, so what Auto-pick chose shows before the add; the cross takes
+ * one out. A search's screenshot stands in the backdrop's place until you pick one (it has no cross: it's only a stand-in).
+ */
+@Composable
+private fun Slots(d: Edit.Draft, out: (String) -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((role, name) in SLOTS) {
+            val own = Add.pic(d, role)
+            val u = own.ifEmpty { if (role == "hero") d.str("bg") else "" }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().height(84.dp)
+                        .then(if (u.isEmpty()) Modifier.dashed(12.dp) else Modifier.clip(shape).background(Pn.card).border(1.dp, Pn.line2, shape)),
+                ) {
+                    if (u.isNotEmpty()) AsyncImage(
+                        model = picUrl(u), contentDescription = null, contentScale = if (role == "hero") ContentScale.Crop else ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize().padding(if (role == "hero") 0.dp else 6.dp),
+                    )
+                    if (own.isNotEmpty()) Box(
+                        Modifier.align(Alignment.TopEnd).size(Pn.touch).clickable(role = Role.Button) { Sounds.play(Sfx.Tap); out(role) }
+                            .semantics { contentDescription = "Take the ${name.lowercase()} out" },
+                        contentAlignment = Alignment.TopEnd,
+                    ) {
+                        Box(Modifier.padding(5.dp).size(24.dp).background(Pn.void.copy(alpha = .82f), CircleShape), contentAlignment = Alignment.Center) { PnIcon("ui:close", Pn.ice, 12.dp, null) }
+                    }
+                }
+                BasicText(if (u.isEmpty()) "No ${name.lowercase()} yet" else name, style = Type.note.copy(fontSize = 11.5.sp, lineHeight = 15.sp), maxLines = 1, softWrap = false)
+            }
+        }
+    }
 }
 
 /** Step 3 (`.astep[data-s=3]`): the date, hours, Competitive, how sure, where it is, platforms, genres, Steam, hype. */
@@ -525,7 +596,7 @@ private suspend fun steamGuess(ctx: android.content.Context, id: String): List<A
 }
 
 /**
- * The preview (`#aw-prev`): the picture you'll add (the cover link, else the upload, else the search's screenshot)
+ * The preview (`#aw-prev`): the picture you'll add (the cover link, else the upload, else the backdrop you picked, else the search's screenshot)
  * filling a 16:11 card that fades to near-black at its foot, the title and why you want it over it, and the date. With
  * nothing yet, a dashed card says where it'll show. A picture that won't load leaves the card's own ground (M7).
  */
@@ -533,19 +604,16 @@ private suspend fun steamGuess(ctx: android.content.Context, id: String): List<A
 private fun Preview(d: Edit.Draft, calm: Boolean, modifier: Modifier) {
     val title = Add.title(d)
     val year = Edit.today(LocalNow.current(), ZoneId.systemDefault()).year
-    val pic = d.typed("img", "").trim().ifEmpty { d.str("img") }.ifEmpty { d.str("bg") }
+    // the cover, else the backdrop you picked, else the search's screenshot
+    val pic = Add.colourSrc(d)
     val shape = RoundedCornerShape(26.dp)
-    val line2 = Pn.line2
     Box(
         modifier.aspectRatio(16f / 11f).shadow(24.dp, shape, ambientColor = Color.Transparent, spotColor = Pn.shade).clip(shape).background(Pn.card)
             .semantics { contentDescription = "Game preview" },
     ) {
         if (title.isEmpty() && pic.isEmpty()) {
             Column(
-                Modifier.fillMaxSize().drawBehind {
-                    val r = 26.dp.toPx()
-                    drawRoundRect(line2, cornerRadius = CornerRadius(r, r), style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
-                },
+                Modifier.fillMaxSize().dashed(26.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

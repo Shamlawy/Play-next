@@ -116,17 +116,26 @@ object Add {
     /** The game the form's controls read (Edit's [io.github.shamlawy.playnext.ui] parts need one): nothing in it yet. */
     val NONE_YET = Game(JsonObject(mapOf("id" to JsonPrimitive(""), "title" to JsonPrimitive(""))))
 
+    /** The form's pictures are [h]'s own: the same result tapped again, or pictures looked up under its name. */
+    private fun sameGame(h: Hit, d: Edit.Draft): Boolean {
+        val rawg = d["rawgId"]?.takeIf { Backup.truthy(it) }
+        return (rawg != null && rawg == h.id) || (d.str(PIC_FOR).isNotEmpty() && Art.normT(d.str(PIC_FOR)) == Art.normT(h.name))
+    }
+
+    /** The form's pictures belong to a game that isn't [h]: the one filled in before, or a title Auto-pick or Browse looked up. */
+    fun otherGame(h: Hit, d: Edit.Draft): Boolean = !sameGame(h, d) && (Backup.truthy(d["rawgId"]) || d.str(PIC_FOR).isNotEmpty())
+
     /**
      * `fill(h)`: one result into the form, and the two message lines (the search's, the form's). The box art stays
      * empty so the real box fills it after the add; RAWG's wide screenshot is the backdrop and the preview meanwhile
-     * (owner question 2, b). Hours stay empty (HowLongToBeat fills them). Hype, colour, why you want it, Competitive
-     * and the Steam box are left as they are.
+     * (owner question 2, b). Hours stay empty (HowLongToBeat fills them). Hype, a colour you picked, why you want it and
+     * Competitive are left as they are; pictures (and a Steam link) picked for another game go, this one's own stay.
      */
     fun fill(h: Hit, d: Edit.Draft, now: Long, zone: ZoneId): Triple<Edit.Draft, String, String> {
         val future = h.released.isNotEmpty() && (JsDate.utcMidnight(h.released)?.let { it > now } ?: false)
         val m = linkedMapOf<String, JsonElement?>(
-            "in:title" to JsonPrimitive(h.name),
-            "in:img" to JsonPrimitive(""), "img" to JsonPrimitive(""),
+            // "title" keeps the result's own name, so a title you change afterwards is searched by itself (Edit's rule)
+            "in:title" to JsonPrimitive(h.name), "title" to JsonPrimitive(h.name),
             "bg" to JsonPrimitive(h.img),
             "about" to JsonPrimitive(""), "rawgOk" to JsonPrimitive(false),
             "date" to JsonPrimitive(h.released),
@@ -138,6 +147,12 @@ object Add {
             "state" to JsonPrimitive(if (future) "upcoming" else "backlog"),
             "status" to JsonPrimitive(if (h.tba) "tba" else if (future) "rumoured" else "confirmed"),
         )
+        if (!sameGame(h, d)) m += mapOf("in:img" to JsonPrimitive(""), "img" to JsonPrimitive(""))
+        if (otherGame(h, d)) {
+            m += mapOf("hero" to JsonPrimitive(""), "art" to JsonPrimitive(""), "steamId" to JsonPrimitive(""), "in:steam" to JsonPrimitive(""), PIC_FOR to JsonPrimitive(""))
+            // the last game's art gave this colour; one you picked by hand stays
+            if (!Backup.truthy(d["colourHand"])) m += mapOf("colour" to JsonPrimitive(Edit.hex(Web.PALETTE[0])), "colourOf" to JsonPrimitive(""))
+        }
         val yr = runCatching { LocalDate.parse(h.released.take(10)).year }.getOrNull()
         val thisYear = Edit.today(now, zone).year
         val say = if (yr != null && yr < thisYear) {
@@ -145,6 +160,33 @@ object Add {
         } else "Filled from “${h.name}”."
         return Triple(d.setAll(m), say, FILLED)
     }
+
+    // ---- the pictures while adding (piece 2, 1-add §9) ----
+
+    /** The title the pictures in the form were looked up for (the form's own note, never saved). */
+    private const val PIC_FOR = "picFor"
+
+    const val PICKED = "Picked."
+    const val ART_NOTE = "Auto-pick fills the cover, backdrop and logo with the sharpest it finds. Browse and choose shows every picture with its size, so you can pick each one yourself."
+
+    /** The form's picture for a job ("cover", "hero", "art"), "" for none: a typed cover link beats an upload, as at the add. */
+    fun pic(d: Edit.Draft, role: String): String = when (role) {
+        "cover" -> d.typed("img", "").trim().ifEmpty { d.str("img") }
+        else -> d.str(role)
+    }
+
+    /** One picture picked for [title] into the form ("" takes it out again); a cover sits in the link box, so emptying the box takes it out too. */
+    fun put(role: String, u: String, title: String): Map<String, JsonElement?> = when (role) {
+        "cover" -> mapOf("in:img" to JsonPrimitive(u), "img" to JsonPrimitive(""), PIC_FOR to JsonPrimitive(title))
+        else -> mapOf(role to JsonPrimitive(u), PIC_FOR to JsonPrimitive(title))
+    }
+
+    /** Auto-pick's pictures into the form: each job it filled, the others left as they are. */
+    fun putTop(t: Art.Top, title: String): Map<String, JsonElement?> =
+        listOf("cover" to t.cover, "hero" to t.hero, "art" to t.art).filter { it.second.isNotEmpty() }.fold(emptyMap()) { m, (role, u) -> m + put(role, u, title) }
+
+    /** The picture the game's colour is read from while adding: the cover, else the backdrop you picked, else the search's screenshot. */
+    fun colourSrc(d: Edit.Draft): String = pic(d, "cover").ifEmpty { d.str("hero") }.ifEmpty { d.str("bg") }
 
     /** The title the form will add (the Title box, trimmed). */
     fun title(d: Edit.Draft): String = d.typed("title", "").trim()

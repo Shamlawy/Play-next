@@ -241,9 +241,9 @@ class EditSheetTest {
         fakeNet(
             mapOf(
                 "/search/autocomplete/" to """{"data":[{"id":7,"name":"Starfall Lantern"}]}""",
-                "/grids/game/7" to """{"data":[{"url":"https://sg/grid.jpg","width":600,"height":900}]}""",
+                "/grids/game/7" to """{"data":[{"url":"https://sg/grid.jpg","thumb":"$PX","width":600,"height":900}]}""",
             ),
-            """{"ok":true,"found":{},"pics":[{"s":"st","r":"hero","u":"https://st/hero.jpg","w":3840,"h":1240,"k":"Library hero"}]}""",
+            """{"ok":true,"found":{},"pics":[{"s":"st","r":"hero","u":"https://st/hero.jpg","th":"$PX","w":3840,"h":1240,"k":"Library hero"}]}""",
         )
         show()
         openEdit()
@@ -273,5 +273,10 @@ class EditSheetTest {
         waitFor("pull answered") { rule.onAllNodes(hasText("Got critic 82 — tap Save.")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals("the box shows it", "82", rule.onNode(hasContentDescription("Critic score out of 100")).fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         assertEquals("nothing in the game yet", null, ready.lib.games.first { it.id == "a" }["critic"])
+    }
+
+    private companion object {
+        /** A small picture that loads with no network: a tile whose picture can't load hides itself, sometimes before the tap. */
+        const val PX = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
     }
 }
