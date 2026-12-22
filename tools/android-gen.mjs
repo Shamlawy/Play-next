@@ -306,13 +306,25 @@ function shapeD(tag, at) {
   }
   fail(`tab icon: a <${tag}> (only path, rect and circle are drawn)`);
 }
+/* a rect turned about a point (`transform='rotate(-45 17.4 18.4)'`, the magnifier's handle): its corners turned, since
+   the app draws paths, not transforms (until android-v64 the turn was silently dropped and the handle hung straight) */
+function turnedRect(at, deg, ox, oy) {
+  const x = num(at.x || 0), y = num(at.y || 0), w = num(at.width), h = num(at.height), r = Math.min(num(at.rx || at.ry || 0), w / 2, h / 2);
+  const c = Math.cos(deg * Math.PI / 180), n = Math.sin(deg * Math.PI / 180);
+  const p = (px, py) => `${r2(ox + (px - ox) * c - (py - oy) * n)} ${r2(oy + (px - ox) * n + (py - oy) * c)}`;
+  const bend = (px, py) => r ? `A${r} ${r} 0 0 1 ${p(px, py)}` : "";
+  return `M${p(x + r, y)}L${p(x + w - r, y)}${bend(x + w, y + r)}L${p(x + w, y + h - r)}${bend(x + w - r, y + h)}` +
+    `L${p(x + r, y + h)}${bend(x, y + h - r)}L${p(x, y + r)}${bend(x + r, y)}z`;
+}
 function icon(svg, what) {
   need(/viewBox="0 0 24 24"/.test(svg), `${what}: a 24x24 viewBox`);
   const parts = [...svg.matchAll(/<(path|rect|circle|ellipse|polygon|line|g)\b([^>]*?)\/?>/g)].map(([, tag, a]) => {
     const at = Object.fromEntries([...a.matchAll(/([\w-]+)="([^"]*)"/g)].map(x => [x[1], x[2]]));
     const alpha = at.opacity === undefined ? 1 : +at.opacity;
     need(alpha === 1 || alpha === 0.35, `${what}: a part at opacity ${at.opacity} (1 or .35 only)`);
-    return { d: shapeD(tag, at), alpha, evenOdd: at["fill-rule"] === "evenodd" };
+    const turn = /^rotate\((-?[\d.]+) ([\d.]+) ([\d.]+)\)$/.exec(at.transform || "");
+    need(!at.transform || (turn && tag === "rect"), `${what}: transform="${at.transform}" on a <${tag}> (only a rect turned about a point is drawn)`);
+    return { d: turn ? turnedRect(at, +turn[1], +turn[2], +turn[3]) : shapeD(tag, at), alpha, evenOdd: at["fill-rule"] === "evenodd" };
   });
   need(parts.length, `${what}: no shapes`);
   return parts;

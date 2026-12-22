@@ -230,9 +230,10 @@ class HandInTest {
         waitFor("the sign is gone") { !has("Drop to open the game") && !has("Finding the game") }
     }
 
-    @Test fun aPictureAloneIsLeftAlone() {
+    /** Pictures are read since android-v64 (CameraSheetTest); anything else that has no words isn't taken. */
+    @Test fun aSoundFileIsLeftAlone() {
         show("w859dp-h859dp-xxhdpi", Nav("home"))
-        val clip = ClipData(ClipDescription("", arrayOf("image/png")), ClipData.Item("x"))
+        val clip = ClipData(ClipDescription("", arrayOf("audio/mpeg")), ClipData.Item("x"))
         drag(DragEvent.ACTION_DRAG_STARTED, clip)
         drag(DragEvent.ACTION_DRAG_LOCATION, clip)
         rule.waitForIdle()

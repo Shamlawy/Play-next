@@ -62,6 +62,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -209,7 +210,8 @@ internal fun CameraSheet(
     BoxWithConstraints(
         modifier.fillMaxSize().background(Pn.slab).ownTaps()
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false); guard.inScroller = true } }
-            .semantics { paneTitle = "Camera" },
+            // under the preview it isn't there for TalkBack either
+            .then(if (live) Modifier.semantics { paneTitle = "Camera" } else Modifier.clearAndSetSemantics {}),
     ) {
         val at = LocalRailAt.current
         val wide = maxWidth >= RAIL_FROM && at.shown
@@ -225,7 +227,7 @@ internal fun CameraSheet(
         )
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = start, end = end)) {
             if (eyes == Eyes.Live) {
-                Aim(hold.look.hold || sure != null, calm || !live, { lock.value })
+                Aim(hold.look.hold || sure != null, sure != null, calm || !live, { lock.value })
                 Picks(hold.look.strip.takeIf { sure == null }, preview) { t ->
                     Crumbs.tap("search instead", "camera")
                     search(t)
@@ -256,9 +258,9 @@ private fun RoundBtn(icon: String, label: String, lit: Boolean = false, tap: () 
     }
 }
 
-/** Four corners and the line under them. [still]: they hold still. [lock]: 0 looking, 1 found. */
+/** Four corners and the line under them. [found]: in your colour. [still]: they hold still. [lock]: 0 looking, 1 found. */
 @Composable
-private fun BoxScope.Aim(hold: Boolean, still: Boolean, lock: () -> Float) {
+private fun BoxScope.Aim(hold: Boolean, found: Boolean, still: Boolean, lock: () -> Float) {
     val volt = LocalLook.current.volt
     Column(Modifier.align(Alignment.TopCenter).padding(top = 84.dp, start = 24.dp, end = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val breath = if (still) null else rememberInfiniteTransition(label = "aim").animateFloat(1f, 1.03f, infiniteRepeatable(tween(1_600, easing = FastOutSlowInEasing), RepeatMode.Reverse), "aim")
@@ -284,7 +286,7 @@ private fun BoxScope.Aim(hold: Boolean, still: Boolean, lock: () -> Float) {
                 line.quadraticTo(c.x, c.y, c.x + r * dx, c.y)
                 line.lineTo(c.x + a * dx, c.y)
             }
-            drawPath(line, if (lock() > 0f) volt else Pn.white, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(line, if (found) volt else Pn.white, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         BasicText(
             if (hold) "Hold still…" else "Point it at the name on the box",
