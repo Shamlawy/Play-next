@@ -148,6 +148,8 @@ object ArtNet {
         Found(pics, sgErr, Backup.str(s["err"]) == "helper-old")
     }
 
+    const val NO_MATCH = "RAWG has nothing matching that title."
+
     /** Pull score, date, tags and blurb (`rawgLookup`): RAWG's game by its id, else the closest title, with its description. */
     suspend fun pull(key: String, g: Game): Lookup.Found {
         if (key.isEmpty()) return Lookup.Found.Err("No RAWG key saved — add one in Settings.")
@@ -155,7 +157,7 @@ object ArtNet {
         return try {
             val o: JsonObject = if (rawgId.isNotEmpty()) rawg(key, "games/" + enc(rawgId)) else {
                 val r = rawg(key, "games?search=" + java.net.URLEncoder.encode(g.title, "UTF-8") + "&page_size=1")
-                var hit = (r["results"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return Lookup.Found.Err("RAWG has nothing matching that title.")
+                var hit = (r["results"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return Lookup.Found.Err(NO_MATCH)
                 val id = Backup.str(hit["id"])
                 if (Backup.str(hit["description_raw"]).isEmpty() && id.isNotEmpty()) {
                     runCatching { rawg(key, "games/$id") }.getOrNull()?.let { hit = JsonObject(hit + it) }

@@ -138,6 +138,7 @@ object Games {
                 Reporter.lib = ""
                 _state.value = State.NoCode
                 Discover.drop()
+                ArtPass.drop()
             }
         }
     }
@@ -335,7 +336,7 @@ object Games {
     }
 
     private fun make(applied: JsonObject, now: Long, zone: ZoneId): Day {
-        val lib = Library(Backup.load(if (practice.isEmpty()) applied else Practice.laid(Lists.laid(JsonObject(applied + practice))), now, zone), from = applied)
+        val lib = Library(Backup.load(Pictures.laid(applied).let { s -> if (practice.isEmpty()) s else Practice.laid(Lists.laid(JsonObject(s + practice))) }, now, zone), from = applied)
         return Day(applied, now, zone, lib, Shx.all(lib, now, zone))
     }
 
@@ -390,12 +391,15 @@ object Games {
         scope.launch { relay() }
     }
 
+    /** Pictures were found for some of your games ([Pictures]): rebuilt with them. */
+    internal fun redo() { scope.launch { relay() } }
+
     private suspend fun relay() = lock.withLock {
         val cur = _state.value as? State.Ready ?: return@withLock
         val d = day
         if (d == null || cur.lib !== d.lib) {
             // a Ready made by hand (the tests): the change on top of it
-            _state.value = cur.copy(lib = Library(Practice.laid(Lists.laid(JsonObject(cur.lib.base + practice))), from = cur.lib.from, base = cur.lib.base), cards = null)
+            _state.value = cur.copy(lib = Library(Practice.laid(Lists.laid(JsonObject(Pictures.laid(cur.lib.base) + practice))), from = cur.lib.from, base = cur.lib.base), cards = null)
             return@withLock
         }
         val next = withContext(Dispatchers.Default) { make(d.applied, clock(), zone()) }

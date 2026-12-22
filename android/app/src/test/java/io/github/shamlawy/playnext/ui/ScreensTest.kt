@@ -533,6 +533,19 @@ class ScreensTest {
 
     @Test fun settings412() = shot("settings", 412) { Shell(Nav("home", listOf("settings")), ready, go = {}) }
     @Test fun settings859() = shot("settings", 859) { Shell(Nav("home", listOf("settings")), ready, go = {}) }
+    /** Settings › Games database: missing pictures with the weekly check, Refresh, and dates that can't be right. */
+    @Test fun facts412() = facts(412)
+    @Test fun facts859() = facts(859)
+    private fun facts(w: Int) {
+        val l = Library(kotlinx.serialization.json.JsonObject(ready.lib.state + ("games" to kotlinx.serialization.json.JsonArray(
+            listOf("Moonwell II", "The Very Long Road Back to Lantern Coast").mapIndexed { i, t -> Json.parseToJsonElement("""{"id":"w$i","title":"$t","state":"upcoming","date":"201${8 + i}-03-0${i + 1}"}""") } + (ready.lib.state["games"] as kotlinx.serialization.json.JsonArray)))))
+        Store.prefs.edit().putLong("art:wk:at", now - 2 * 86_400_000L).putInt("art:wk:n", 3).commit()
+        io.github.shamlawy.playnext.data.ArtPass.readWeekly()
+        shot("facts", w, ready = { rule.onNodeWithText("Clear all", substring = true).performScrollTo() }) { Shell(Nav("home", listOf("settings")), Games.State.Ready(l, now), go = {}) }
+        Store.prefs.edit().remove("art:wk:at").remove("art:wk:n").commit()
+        io.github.shamlawy.playnext.data.ArtPass.forget()
+    }
+
     /** After Check now found nothing newer: the card says when it looked (the owner on v5: the tap seemed to do nothing). */
     @Test fun checked412() {
         Store.prefs.edit().putLong("updChecked", now - 20 * 60_000L).commit()
