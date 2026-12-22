@@ -6,26 +6,38 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.shamlawy.playnext.Store
 import io.github.shamlawy.playnext.data.Games
+import io.github.shamlawy.playnext.data.Kept
 import io.github.shamlawy.playnext.data.Library
+import io.github.shamlawy.playnext.data.Practice
+import io.github.shamlawy.playnext.data.Screenshots
 import io.github.shamlawy.playnext.data.Similar
 import io.github.shamlawy.playnext.data.SimilarTest
+import io.github.shamlawy.playnext.data.Suggest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +93,8 @@ class SimilarSheetTest {
         state.value = Games::class.java.getDeclaredMethod("ready", Library::class.java, Long::class.javaPrimitiveType).apply { isAccessible = true }
             .invoke(Games, lib, now - 3_600_000L) as Games.State.Ready
         Similar.post = { asked++; SimilarTest.ANSWER }
+        Kept.forget(); Suggest.forget()
+        Screenshots.stores = { _, _, _, _ -> Json.parseToJsonElement("""{"ok":true,"found":{},"pics":[]}""").jsonObject }
         // Nexi's picks: no RAWG key here, so the names come without pictures
         Similar.ask = { aiAsked++; """{"games":[{"name":"Velvet Lantern","why":"Same moody maps"},{"name":"Glass Road","why":"you have it"}]}""" }
     }
@@ -92,6 +106,9 @@ class SimilarSheetTest {
         (field("tick") as Job?)?.cancel()
         put("day", null)
         put("practice", emptyMap<String, Any>())
+        put("rawg", "")
+        Kept.forget(); Suggest.forget(); Screenshots.forget()
+        Deck.forget()
         state.value = Games.State.Starting
         Games.clock = System::currentTimeMillis
         Games.zone = ZoneId::systemDefault
@@ -183,5 +200,149 @@ class SimilarSheetTest {
         rule.onNodeWithText("Glass Road · 53%").performClick()
         // the sheet closes, then the page opens 320 ms later
         waitFor("its page opened") { nav.stack == listOf("game:b") }
+    }
+
+    // ---- the cards' add, not for me and preview (Phase 4 piece 4) ----
+
+    /** RAWG knows every pick by its own name, with a story. */
+    private fun rawg() {
+        put("rawg", "k1")
+        Similar.rawgGet = { url ->
+            val u = url.toHttpUrl()
+            val q = u.queryParameter("search")
+            200 to if (q != null) """{"results":[{"id":${q.length},"name":"$q","released":"2024-05-06","genres":[{"name":"Strategy"}]}]}"""
+            else if (u.encodedPath.endsWith("/screenshots")) """{"results":[]}"""
+            else """{"id":1,"name":"${names[u.pathSegments.last().toInt()]}","released":"2024-05-06","metacritic":81,"playtime":14,"genres":[{"name":"Strategy"},{"name":"Indie"}],"platforms":[{"platform":{"name":"PC"}},{"platform":{"name":"Nintendo Switch"}}],"description_raw":"$STORY"}"""
+        }
+    }
+
+    private val names = listOf("Velvet Lantern", "Tactics of the Tide", "Northbound", "Moonwell").associateBy { it.length }
+    private fun added() = Practice.addedIds(Games.practiced(Practice.ADDED)).size
+    private fun click(label: String) = rule.onNode(hasContentDescription(label)).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+
+    @Test fun aCardsPlusAddsItAndYouStay() {
+        rawg()
+        show(listOf("similar:a"))
+        waitFor("Steam's picks came in") { said("Add Tactics of the Tide") }
+        click("Add Tactics of the Tide")
+        waitFor("it's in the queue; on screen: ${texts()}") { has("Tactics of the Tide is in the queue") }
+        assertEquals(1, added())
+        assertEquals("the sheet is still there", listOf("similar:a"), nav.stack)
+        waitFor("its card says it's yours") { !said("Add Tactics of the Tide") && !said("Trailer for Tactics of the Tide") }
+    }
+
+    @Test fun swipedLeftACardIsGoneForGoodAndRightItsAdded() {
+        rawg()
+        show(listOf("similar:a"))
+        waitFor("Steam's picks came in") { has("Northbound") && has("Tactics of the Tide") }
+        fun swipe(name: String, dir: Int) {
+            // one touch a frame, as a finger does it: the card moves in between, and its drag must still count every step (L342)
+            val card = rule.onNode(hasText(name) and hasClickAction()).performScrollTo()
+            val x0 = card.fetchSemanticsNode().positionInRoot.x
+            card.performTouchInput { down(center) }
+            repeat(10) { card.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(dir * 36f, 0f)) }; rule.mainClock.advanceTimeByFrame() }
+            assertEquals("the card is where the finger is", dir * 360f, card.fetchSemanticsNode().positionInRoot.x - x0, 60f)
+            card.performTouchInput { up() }
+            rule.mainClock.advanceTimeBy(500)
+        }
+        swipe("Northbound", -1)
+        waitFor("gone") { !has("Northbound") }
+        assertTrue(Kept.nope(Similar.key("Northbound")))
+        assertEquals("a swipe never opens the preview", listOf("similar:a"), nav.stack)
+        swipe("Tactics of the Tide", 1)
+        waitFor("added; on screen: ${texts()}") { has("Tactics of the Tide is in the queue") }
+        assertEquals(1, added())
+        assertTrue("its card is back in its place", has("Tactics of the Tide"))
+    }
+
+    /** A made-up screenshot: a sky, a hill and a light. */
+    private fun shot(hue: Float): String {
+        val b = android.graphics.Bitmap.createBitmap(320, 180, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, 0f, 180f, android.graphics.Color.HSVToColor(floatArrayOf(hue, .7f, .35f)), android.graphics.Color.HSVToColor(floatArrayOf(hue + 40f, .5f, .9f)), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 320f, 180f, p)
+        p.shader = null
+        p.color = android.graphics.Color.WHITE
+        c.drawCircle(230f, 60f, 18f, p)
+        p.color = android.graphics.Color.HSVToColor(floatArrayOf(hue, .8f, .2f))
+        c.drawOval(-60f, 110f, 260f, 300f, p)
+        val out = java.io.ByteArrayOutputStream()
+        b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        return "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(out.toByteArray())
+    }
+
+    private fun openDeck(widths: String, more: () -> Unit = {}) {
+        rawg()
+        more()
+        val shots = listOf(200f, 20f, 280f).joinToString(",") { """{"s":"st","r":"shot","u":"${shot(it)}"}""" }
+        Screenshots.stores = { _, _, _, _ -> Json.parseToJsonElement("""{"ok":true,"found":{},"pics":[$shots]}""").jsonObject }
+        RuntimeEnvironment.setQualifiers(widths)
+        show(listOf("similar:a"))
+        waitFor("Steam's picks came in") { has("Tactics of the Tide") }
+        rule.onNode(hasText("Tactics of the Tide") and hasClickAction()).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.advanceTimeBy(800)
+        assertEquals(listOf("similar:a", "deck"), nav.stack.map { if (it.startsWith("deck:")) "deck" else it })
+        waitFor("the story landed; on screen: ${texts()}") { has("Every ten turns") }
+        rule.mainClock.advanceTimeBy(800)
+    }
+
+    @Test fun thePreviewDeckFolded() {
+        openDeck("w412dp-h915dp-xxhdpi")
+        assertTrue("on the card you tapped", has("2 of 3"))
+        assertTrue(has("Metacritic 81") && has("~14h") && has("2024"))
+        rule.onRoot().captureRoboImage("src/test/screenshots/deck-412.png")
+        // looking on: the last one, then back
+        click("Next")
+        waitFor("Northbound") { has("3 of 3") }
+        click("Previous")
+        waitFor("the one before") { has("2 of 3") }
+        // not for me: gone, and the next one
+        rule.onNodeWithText("Not for me").performClick()
+        waitFor("the next one") { has("3 of 3") }
+        assertTrue(Kept.nope(Similar.key("Tactics of the Tide")))
+        // the last one added: the deck closes after it, onto the sheet
+        rule.onNodeWithText("Add to queue").performClick()
+        waitFor("added; on screen: ${texts()}") { has("Northbound is in the queue") }
+        waitFor("the deck closed") { nav.stack == listOf("similar:a") }
+        assertEquals(1, added())
+    }
+
+    @Test fun steppingOnWhileTheNextOneIsFetchedAheadStillShowsItsStory() {
+        // the next one's lookup hangs until told, and can't be stopped half-way (as a real call); set before the deck opens,
+        // since the fetch-ahead starts 900 ms in
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        openDeck("w412dp-h915dp-xxhdpi") {
+            val real = Similar.rawgGet
+            Similar.rawgGet = { url -> if ("Northbound" in url) { asked.incrementAndGet(); gate.await() }; real(url) }
+        }
+        waitFor("fetched ahead") { asked.get() > 0 }
+        click("Next")
+        rule.mainClock.advanceTimeBy(400)
+        assertTrue(has("3 of 3") && has("Getting screenshots"))
+        gate.countDown()
+        waitFor("its story landed; on screen: ${texts()}") { has("Every ten turns") }
+    }
+
+    @Test fun thePreviewDeckUnfolded() {
+        openDeck("w859dp-h859dp-xxhdpi")
+        rule.onRoot().captureRoboImage("src/test/screenshots/deck-859.png")
+        rule.onAllNodes(hasContentDescription("Close")).onLast().performClick()
+        waitFor("closed onto the sheet") { nav.stack == listOf("similar:a") }
+    }
+
+    @Test fun oneYouHaveOpensItsPageFromTheDeck() {
+        rawg()
+        show(listOf("similar:a"))
+        waitFor("Steam's picks came in") { has("In your library ›") }
+        rule.onNode(hasText("Harbour Lights") and hasClickAction() and hasText("In your library ›").not()).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        rule.mainClock.advanceTimeBy(800)
+        rule.onNode(hasText("In your library") and hasClickAction()).performClick()
+        waitFor("the deck and the sheet closed, its page opened: ${nav.stack}") { nav.stack == listOf("game:e") }
+    }
+
+    private companion object {
+        const val STORY = "Every ten turns the tide comes in and the map you fought for goes under. Plan the retreat before the attack, leave the slow ones on high ground, and never trust a beach. Eight captains, forty islands and one long storm between you and home, with a crew that remembers who you left behind and says so."
     }
 }

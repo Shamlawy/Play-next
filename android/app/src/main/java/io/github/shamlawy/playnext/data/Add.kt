@@ -264,8 +264,8 @@ object Add {
     /** One add: the practice keys' new values (the game, its seat, a played record) and the game as added. */
     class Added(val edits: Map<String, JsonElement>, val game: Game)
 
-    /** `#f-save.onclick` into the practice copy: [d]'s game added last, seated by hype; "Played it" gets its record. */
-    fun add(lib: Library, d: Edit.Draft, now: Long, zone: ZoneId, cur: (String) -> JsonElement?, rnd: Random = Random.Default): Added? {
+    /** `#f-save.onclick` into the practice copy: [d]'s game added last, seated by hype; "Played it" gets its record. [more] can fill in fields the form doesn't have (a suggestion's Steam tags and story). */
+    fun add(lib: Library, d: Edit.Draft, now: Long, zone: ZoneId, cur: (String) -> JsonElement?, rnd: Random = Random.Default, more: (JsonObject) -> JsonObject = { it }): Added? {
         if (title(d).isEmpty()) return null
         // an add the rebuilt copy doesn't hold yet (two adds in a row: [Games.change] rebuilds off Main) is seated too,
         // with its later changes, so no two games share a place
@@ -282,7 +282,7 @@ object Add {
         // never an id a deleted game, a played record or an add still has: the practice copy would hide or mix them
         val taken = have + pending.map { it.id } + gone + ((cur(Practice.RECS) as? JsonObject)?.keys ?: emptySet())
         val id = uid(taken, rnd)
-        val made = build(d, id, now, zone)
+        val made = more(build(d, id, now, zone))
         val seats = seat(all, id, Backup.num(made["hype"], 0.0, -1e9, 1e9))
         val game = JsonObject(made + ("ord" to JsonPrimitive(seats[id] ?: 1)))
         var games = cur(Practice.GAMES)

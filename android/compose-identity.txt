@@ -1,5 +1,6 @@
 # Composable parameters Compose compares by identity (unstable types; tools/compose-check.mjs). Each was
 # checked: the caller passes the same object until it really changes (a new backup, a new day, a new list).
+Acts.have: Game?
 AddGames.lib: Library
 AddPage.ready: Ready
 ArtGroup.scope: CoroutineScope?
@@ -36,6 +37,9 @@ DrawnCover.g: Game
 DriftCard.r: Risk
 DropRow.l: QList
 EditSheet.games: State
+Facts.info: Info
+Facts.lib: Library
+Facts.x: Suggestion
 Fan.covers: List<Game>
 Fan.t: Animatable<Float, AnimationVector1D>
 FarRows.c: Far
@@ -110,6 +114,7 @@ PlatRow.chips: List<Chip>
 PlayNextRoot.link: Route?
 PlayedGroup.rec: Played
 PlayingTile.h: Home
+PreviewDeck.lib: Library
 PricesSec.g: Game
 PricesSec.lib: Library
 PricesSec.page: Page
@@ -165,14 +170,16 @@ ShortSheet.g: Game
 ShortSheet.q: Queue
 ShotViewer.shots: List<Pair<String, String>>
 Shots.g: Game
+Shots.info: Info
 Shots.shots: List<Pair<String, String>>
+Shots.x: Suggestion
 ShuffleDeck.games: State
 ShuffleDeck.pick: QueuePick?
 ShutGhost.g: Game
 ShutGhost.q: Queue
-SimCard.c: Card
+SimCard.c: Suggestion
 SimCard.lib: Library
-SimCards.l: List<Card>
+SimCards.l: List<Suggestion>
 SimCards.lib: Library
 SimilarSheet.g: Game
 SimilarSheet.q: Queue

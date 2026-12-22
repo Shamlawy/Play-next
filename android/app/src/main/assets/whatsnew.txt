@@ -1,7 +1,7 @@
 # The Android app's what's new, the web app's WHATS_NEW for the app: one block per release, blocks split by blank lines.
 # v = the release (release= in android/version.properties), go = where What's new's Show me takes you (ui/Guide.kt):
 #   queue, card:out (a released game's card open on the Queue), flip (the Queue's first card turned over), settings,
-#   probe, news, top (Home), reel (plays the opening reel where you are), add (the Add tab), game:<what> (a game page: playing, about = the longest About, unplayed, priced, next = On deck's first);
+#   probe, news, top (Home), reel (plays the opening reel where you are), add (the Add tab), similar (the Similar sheet of a game on Steam), game:<what> (a game page: playing, about = the longest About, unplayed, priced, next = On deck's first);
 #   home shows no Show me (every block before v33). at = what it points at (may be empty), say = one line pitch (release
 #   v's say= is also its GitHub release notes), tryIt = what to try.
 # release-guard holds a release without its block (go, say and tryIt filled in).
@@ -359,3 +359,9 @@ go=add
 at=
 say=A game you add now fills itself in: its box art, backdrop, logo, colour, description, hours, screenshots and Steam's genre tags, all within a few seconds.
 tryIt=Open Add, search a game and tap its plus. Watch its card on the Queue get its real box and colour, then open its page. Settings › Games database has the new Genres from Steam switch.
+
+v=60
+go=similar
+at=
+say=Similar games can be added now: each pick has a plus, and a tap opens it big with screenshots, facts and its story, one swipe to add it or never see it again.
+tryIt=Tap Show me, then tap a card under Picked by Nexi. Swipe the big card right to add it, the next one left to say it's not for you. Back on the list, try a card's plus, or swipe it. Adds are still practice; your not-for-me list stays on this phone.

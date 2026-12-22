@@ -82,36 +82,59 @@ object Similar {
     private val ROMAN = mapOf("ii" to 2, "iii" to 3, "iv" to 4, "v" to 5, "vi" to 6, "vii" to 7, "viii" to 8, "ix" to 9, "x" to 10, "xi" to 11, "xii" to 12, "xiii" to 13, "xiv" to 14, "xv" to 15, "xvi" to 16)
     private val STOP = setOf("the", "of", "a", "and")
 
+    private val NOT_KEY = Regex("[^a-z0-9]+")
+    private val NOT_WORD = Regex("[^a-z0-9 ]+")
+    private val LETTERS = Regex("[a-z]+")
+    private val DIGITS = Regex("\\d+")
+    private val SPACE = Regex("\\s+")
+
     /** `normT`: lower case, letters and digits only. */
-    fun normT(t: String) = t.lowercase().replace(Regex("[^a-z0-9]+"), "")
+    fun normT(t: String) = t.lowercase().replace(NOT_KEY, "")
 
     /** `simNum`: Roman numerals as digits (a lone "i" stays a word). */
-    private fun simNum(t: String) = t.lowercase().replace(Regex("[a-z]+")) { m -> ROMAN[m.value]?.let { " $it " } ?: m.value }
+    private fun simNum(t: String) = t.lowercase().replace(LETTERS) { m -> ROMAN[m.value]?.let { " $it " } ?: m.value }
 
     /** `simNums`: the numbers in a name, sorted, as text. */
-    fun simNums(t: String) = Regex("\\d+").findAll(simNum(t)).map { it.value.toBigInteger().toString() }.sorted().joinToString(",")
+    fun simNums(t: String) = DIGITS.findAll(simNum(t)).map { it.value.toBigInteger().toString() }.sorted().joinToString(",")
 
-    private fun words(t: String) = t.lowercase().replace(Regex("[^a-z0-9 ]+"), " ").split(Regex("\\s+")).filter { it.isNotEmpty() && it !in STOP }.toSet()
+    private fun words(t: String) = t.lowercase().replace(NOT_WORD, " ").split(SPACE).filter { it.isNotEmpty() && it !in STOP }.toSet()
+
+    /** A name taken apart for [same]: the suggestions' "is it yours" asks about every game you have, on the main thread, so each name is worked out once. */
+    private class Name(t: String) {
+        private val n = simNum(t)
+        val key = normT(n)
+        val nums = simNums(t)
+        val words = words(n)
+    }
+
+    private val names = ConcurrentHashMap<String, Name>()
+
+    private fun name(t: String): Name {
+        names[t]?.let { return it }
+        // your games plus what's suggested is far under this; a runaway list starts again rather than growing for good
+        if (names.size > 4_000) names.clear()
+        return Name(t).also { names[t] = it }
+    }
 
     /** `simSame`: 1 for the same name, at most .85 when one holds the other, at most .3 when the numbers differ, else shared words. */
     fun same(a: String, b: String): Double {
-        val x = normT(simNum(a))
-        val y = normT(simNum(b))
+        val p = name(a)
+        val q = name(b)
+        val x = p.key
+        val y = q.key
         if (x.isEmpty() || y.isEmpty()) return 0.0
         if (x == y) return 1.0
-        val cap = if (simNums(a) != simNums(b)) .3 else 1.0
+        val cap = if (p.nums != q.nums) .3 else 1.0
         if (x.length > 4 && y.length > 4 && (x.contains(y) || y.contains(x))) return minOf(.85, cap)
-        val wa = words(simNum(a))
-        val wb = words(simNum(b))
-        val inter = wa.count { it in wb }
-        return minOf(cap, inter.toDouble() / ((wa + wb).size.takeIf { it > 0 } ?: 1))
+        val inter = p.words.count { it in q.words }
+        return minOf(cap, inter.toDouble() / ((p.words + q.words).size.takeIf { it > 0 } ?: 1))
     }
 
-    /** `sgK`: the key a "not for me" is kept under. */
-    fun key(t: String) = normT(simNum(t))
+    /** `sgK`: the key a "not for me" is kept under (a name with no Latin letters or digits: the name itself, where the web kept nothing). */
+    fun key(t: String) = name(t).key.ifEmpty { t.trim().lowercase() }
 
-    /** `sgNo`: you said "not for me" to it on the web (`S.simNo`). */
-    fun nope(lib: Library, name: String) = (lib["simNo"] as? JsonObject)?.containsKey(key(name)) == true
+    /** `sgNo`: you said "not for me" to it, on the web (`S.simNo`) or on this phone ([Kept]). */
+    fun nope(lib: Library, name: String) = key(name).let { k -> (lib["simNo"] as? JsonObject)?.containsKey(k) == true || Kept.nope(k) }
 
     /** `sgHave`: the game in your library this suggestion is (a name .9 alike). */
     fun have(lib: Library, name: String): Game? = lib.games.firstOrNull { same(it.title, name) >= .9 }
@@ -120,9 +143,6 @@ object Similar {
 
     /** One of Steam's "More like this" games. */
     class St(val id: Long, val name: String, val tags: List<String>, val desc: String)
-
-    /** A card in the sheet (`sgFromSteam`): its picture (and the fallback), why it's here and its first tags. */
-    class Card(val name: String, val why: String, val img: String, val img2: String, val meta: String)
 
     /** This run's answers: Steam id, when, the list. An empty one is asked again after [EMPTY_FOR] (the web keeps only a non-empty list). */
     private val mem = ConcurrentHashMap<String, Triple<Long, Long, List<St>>>()
@@ -185,21 +205,22 @@ object Similar {
     }
 
     /** `sgFromSteam`: Steam's capsule picture (its header as the fallback), why (up to 3 shared tags) and the first 3 tags. */
-    fun card(x: St, g: Game): Card {
+    fun card(x: St, g: Game): Suggestion {
         val mine = strs(g["stTags"]).map { it.lowercase() }.toSet()
         val both = x.tags.filter { t -> val l = t.lowercase(); l in mine && (l !in GENERIC || l in BROAD) }.take(3)
         val base = "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${x.id}/"
-        return Card(
+        return Suggestion(
             x.name,
             if (both.isNotEmpty()) "Steam players who like ${g.title} love this · both ${both.joinToString(", ")}" else "Steam players also like it",
             base + "capsule_616x353.jpg", base + "header.jpg", x.tags.take(3).joinToString(", "),
+            Suggestion.Who.Steam, st = x.id, tags = x.tags, desc = x.desc,
         )
     }
 
     // ---- Picked by Nexi (`simFind`, index.html 13498: the helper names games, RAWG checks that each one is real) ----
 
-    /** One of Nexi's picks as RAWG knows it (`simHit` + `why`): its RAWG id, name, why, picture, release date, genres, Metacritic. */
-    class Pick(val id: Long, val name: String, val why: String, val img: String, val released: String, val genres: List<String>, val mc: Int)
+    /** One of Nexi's picks as RAWG knows it (`simHit` + `why`): its RAWG id, name, why, picture, release date, genres, Metacritic, and RAWG's whole record ([rawg], what an add is filled from). */
+    class Pick(val id: Long, val name: String, val why: String, val img: String, val released: String, val genres: List<String>, val mc: Int, val rawg: JsonObject? = null)
 
     /** `simFind`'s answer: when, the picks and how they were found ("ai": the helper's names; "series": an old helper, the same series). */
     class Found(val t: Long, val l: List<Pick>, val how: String)
@@ -231,14 +252,14 @@ object Similar {
     @Volatile internal var rawgGet = realGet
 
     /** `rawgApi(p)`: RAWG's answer with your key; "RAWG said <status>" when it says no. */
-    private suspend fun rawg(key: String, path: String): JsonObject {
+    internal suspend fun rawg(key: String, path: String): JsonObject {
         val url = ("https://api.rawg.io/api/$path").toHttpUrl().newBuilder().addQueryParameter("key", key).build()
         val (code, text) = rawgGet(url.toString())
         if (code !in 200..299) throw java.io.IOException("RAWG said $code")
         return runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: JsonObject(emptyMap())
     }
 
-    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
+    internal fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
 
     /** `simHit(h)` (+ its `why`): a RAWG result as a pick; null without a name. */
     fun pick(h: JsonObject, why: String = Backup.str(h["why"])): Pick? {
@@ -246,7 +267,7 @@ object Similar {
         val genres = (h["genres"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("name")?.let(Backup::str)?.takeIf(String::isNotEmpty) }
         return Pick(
             Backup.num(h["id"], 0.0, 0.0, 1e12).toLong(), name, why, Backup.str(h["background_image"]), Backup.str(h["released"]), genres,
-            Backup.num(h["metacritic"], 0.0, 0.0, 100.0).toInt(),
+            Backup.num(h["metacritic"], 0.0, 0.0, 100.0).toInt(), h.takeIf { Backup.truthy(it["id"]) },
         )
     }
 
@@ -343,9 +364,10 @@ object Similar {
     }
 
     /** `sgFromRawg`: a pick as a card (its picture, why, and year · first 2 genres · Metacritic). */
-    fun card(p: Pick): Card = Card(
+    fun card(p: Pick): Suggestion = Suggestion(
         p.name, p.why, p.img, "",
         listOf(p.released.take(4), p.genres.take(2).joinToString(", "), if (p.mc > 0) "MC ${p.mc}" else "").filter { it.isNotEmpty() }.joinToString(" · "),
+        Suggestion.Who.Nexi, tags = strs(JsonArray((p.rawg?.get("tags") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("name") })).take(8), rawg = p.rawg,
     )
 
     internal fun forget() {
