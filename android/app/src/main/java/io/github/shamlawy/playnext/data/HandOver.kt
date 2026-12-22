@@ -4,6 +4,7 @@ import io.github.shamlawy.playnext.kit.Handed
 import io.github.shamlawy.playnext.kit.Shared
 import io.github.shamlawy.playnext.kit.SharedName
 import io.github.shamlawy.playnext.net.Net
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl
@@ -34,6 +35,9 @@ object HandOver {
 
     /** A shared paragraph isn't a game's name. */
     private const val LONGEST = 120
+
+    /** Nobody waits longer than this for a preview, however many places are asked. */
+    private const val MOST_MS = 25_000L
     private val CUT = Regex("\\s+[-–—|]\\s+|\\s*[(\\[|]")
 
     /** The names worth asking RAWG: the whole one, then its start up to a dash, a bar or a bracket ("X - All bosses [4K]"). */
@@ -45,16 +49,20 @@ object HandOver {
      * first; a share's are the page's title already. Never throws.
      */
     suspend fun find(h: Handed, key: String, pageFirst: Boolean): Result {
+        // RAWG didn't answer: asking it again would only make you wait longer
         var off = false
+        var pageOff = false
         var named: Shared? = null
         val asked = HashSet<String>()
         suspend fun hit(s: Shared?): Suggestion? {
-            if (s == null || s.name.length > LONGEST) return null
+            if (s == null) return null
+            val names = tries(s.name)
+            val first = names.firstOrNull() ?: return null
             // the first name found is the one shown when nothing matches; a Steam id found later still counts
-            named = named?.let { n -> if (n.steam == 0) n.copy(steam = s.steam) else n } ?: s
+            named = named?.let { n -> if (n.steam == 0) n.copy(steam = s.steam) else n } ?: s.copy(name = first)
             if (key.isEmpty()) return null
-            for (n in tries(s.name)) {
-                if (!asked.add(n)) continue
+            for (n in names) {
+                if (off || !asked.add(n)) continue
                 val r = Suggest.lim(10_000) { Suggest.resolve(Suggestion(n, "", "", "", "", Suggestion.Who.Share), key)?.let { o -> Similar.pick(o, "") } }
                 if (r.failed) off = true
                 r.v?.let { p -> return card(p, s.steam) }
@@ -63,21 +71,20 @@ object HandOver {
         }
         // the address names it (a Steam, RAWG or eShop page): nothing beats that
         val byAddress = SharedName.address(h.all)
-        hit(byAddress)?.let { return Result.Found(it) }
         suspend fun words() = hit(if (byAddress != null) SharedName.words(h.title, h.text, byAddress.steam) else SharedName.of(h.title, h.text))
         suspend fun page(): Suggestion? {
             val l = h.link ?: return null
             // Steam's address has said all its page would
-            if (byAddress != null && byAddress.steam > 0) return null
+            if (off || byAddress != null && byAddress.steam > 0) return null
             val r = Suggest.lim(12_000) { LinkName.find(l) }
-            if (r.failed) off = true
+            if (r.failed) pageOff = true
             return hit(r.v)
         }
-        val x = if (pageFirst) page() ?: words() else words() ?: page()
+        val x = withTimeoutOrNull(MOST_MS) { hit(byAddress) ?: if (pageFirst) page() ?: words() else words() ?: page() }
         if (x != null) return Result.Found(x)
         val n = named
         return when {
-            off -> Result.Offline(n?.name)
+            off || pageOff -> Result.Offline(n?.name)
             n == null -> Result.Nameless
             // RAWG doesn't know it, but Steam does: its preview has Steam's pictures
             n.steam > 0 && key.isNotEmpty() -> Result.Found(Suggestion(n.name, "", capsule(n.steam), header(n.steam), "", Suggestion.Who.Share, st = n.steam.toLong()))

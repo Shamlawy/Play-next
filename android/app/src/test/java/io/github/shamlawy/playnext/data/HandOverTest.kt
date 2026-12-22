@@ -86,6 +86,30 @@ class HandOverTest {
         assertEquals(HandOver.Result.Offline(null), find("", "https://example.com/none"))
     }
 
+    @Test fun aLongTitleStillNamesItsGame() {
+        assertEquals("Quiet Orbit", game(find("Quiet Orbit review – " + "a very long line under the name ".repeat(5) + "| Some Site", "")).name)
+    }
+
+    @Test fun aSteamGameWithNoLatinLettersHasItsName() {
+        pages["appdetails?appids=55"] = "application/json" to """{"55":{"success":true,"data":{"name":"静かな軌道"}}}"""
+        val x = game(find("", "https://store.steampowered.com/app/55/_/"))
+        assertEquals("静かな軌道", x.name)
+        assertEquals(55L, x.st)
+        pages.clear()
+        assertEquals("never a preview without a name", HandOver.Result.Nameless, find("", "https://store.steampowered.com/app/55/_/"))
+    }
+
+    @Test fun rawgNotAnsweringIsAskedOnce() {
+        Similar.rawgGet = { asked += "rawg"; throw IOException("slow") }
+        assertEquals(HandOver.Result.Offline("Quiet Orbit (All Bosses)"), find("Quiet Orbit (All Bosses)", "https://example.com/r"))
+        assertEquals("not its other names, nor the page after it", listOf("rawg"), asked)
+    }
+
+    @Test fun aPageThatDoesntAnswerLeavesTheWords() {
+        LinkName.get = { _, _ -> throw IOException("gone") }
+        assertEquals("Copper Meadow", game(find("Copper Meadow", "https://example.com/r", drop = true)).name)
+    }
+
     @Test fun onlyPublicPagesOverHttps() {
         assertEquals("https://example.com/a?b=1", LinkName.web("http://example.com/a?b=1").toString())
         for (l in listOf("http://192.168.1.1/x", "http://router/x", "http://[::1]/x", "http://nas.local/x", "playnext://open", "")) assertNull(l, LinkName.web(l))

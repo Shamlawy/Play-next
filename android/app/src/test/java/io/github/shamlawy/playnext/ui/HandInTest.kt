@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.shamlawy.playnext.Store
@@ -170,6 +171,43 @@ class HandInTest {
         assertFalse(deck())
     }
 
+    @Test fun anUnsureShareSaysSoWhenYouveLeftAdd() {
+        handed = Handed("Paper Something", "")
+        show("w412dp-h915dp-xxhdpi", Nav("home"))
+        waitFor("it says so") { has("I couldn't tell which game that is") }
+        assertNull("nothing waits to surprise you on Add", AddForm.ask)
+        assertNull(handed)
+    }
+
+    @Test fun aShareIsKeptUntilItsGameIsFound() {
+        val hold = java.util.concurrent.CountDownLatch(1)
+        val real = Similar.rawgGet
+        Similar.rawgGet = { u -> hold.await(); real(u) }
+        handed = Handed("Copper Meadow", "")
+        show("w412dp-h915dp-xxhdpi", Nav("add"))
+        waitFor("it's being looked up") { HandIn.busy && has("Finding the game") }
+        assertEquals("still kept", Handed("Copper Meadow", ""), handed)
+        // your games changing meanwhile doesn't start it over
+        state.value = ready.copy(copyAt = now + 1)
+        rule.waitForIdle()
+        assertTrue(HandIn.busy)
+        hold.countDown()
+        waitFor("its preview") { deck() && handed == null }
+    }
+
+    @Test fun yourNoteStaysUnderADroppedGame() {
+        show("w859dp-h859dp-xxhdpi", Nav("home", listOf("note:a")))
+        val clip = ClipData.newPlainText("", "Moonwell")
+        Similar.rawgGet = { 200 to """{"results":[{"id":9,"name":"Moonwell","released":"2025-01-02"}]}""" }
+        drag(DragEvent.ACTION_DRAG_STARTED, clip)
+        assertTrue(drag(DragEvent.ACTION_DROP, clip))
+        waitFor("the preview is over the note") { deck() && has("In your library") }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNode(hasText("In your library", substring = true)).performClick()
+        waitFor("the preview closed") { !deck() }
+        assertTrue("the note didn't: ${nav.stack}", "note:a" in nav.stack)
+    }
+
     @Test fun aLinkDroppedOnAnyScreen() {
         show("w859dp-h859dp-xxhdpi", Nav("home"))
         val clip = ClipData.newPlainText("", "Buy now\nhttps://www.xbox.com/games/store/x/1")
@@ -196,9 +234,12 @@ class HandInTest {
 
     @Test fun whatsInADrop() {
         val a = Drops.handed(listOf(Drops.Item("https://example.com/q", "<p><a href=\"https://example.com/q\"><b>Copper</b> Meadow</a>", null)))!!
-        assertEquals("Copper Meadow" to "https://example.com/q", a.title.replace(Regex("\\s+"), " ").trim() to a.link)
+        assertEquals("Copper Meadow" to "https://example.com/q", a.title to a.link)
         assertEquals("https://example.com/q", Drops.handed(listOf(Drops.Item(null, null, "https://example.com/q")))!!.link)
-        assertEquals("Copper Meadow https://example.com/q?a=1&b=2", Drops.handed(listOf(Drops.Item("Copper Meadow", "<a href='https://example.com/q?a=1&amp;b=2'>x</a>", null)))!!.text)
+        val b = Drops.handed(listOf(Drops.Item("Copper Meadow", "<a href='https://example.com/q?a=1&amp;b=2'>Copper <i>Meadow</i></a>", null)))!!
+        assertEquals("Copper Meadow" to "Copper Meadow https://example.com/q?a=1&b=2", b.title to b.text)
+        val c = Drops.handed(listOf(Drops.Item("Copper Meadow by Studio Ember", "Copper Meadow by <a href='https://example.com/ember'>Studio Ember</a>", null)))!!
+        assertEquals("a link inside the words doesn't speak for them", Handed("", "Copper Meadow by Studio Ember"), c)
         assertNull(Drops.handed(listOf(Drops.Item(null, null, "content://x/1"))))
         assertEquals("words and a link (youtube)", Drops.kind(Handed("Copper Meadow", "https://www.youtube.com/watch?v=1")))
         assertEquals("a link (another site)", Drops.kind(Handed("", "https://example.com/secret")))

@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.Game
 import kotlinx.coroutines.delay
+import io.github.shamlawy.playnext.data.Add
 import io.github.shamlawy.playnext.data.Edit
 import io.github.shamlawy.playnext.data.HandOver
 import io.github.shamlawy.playnext.data.Drift
@@ -267,28 +268,34 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
     // something shared (it waits for your games) or dropped: looked up, then its preview, over wherever you are
     val note = { t: String -> edited = PageToast(t, (edited?.n ?: 0) + 1) }
     val take = { h: Handed, drop: Boolean ->
-        if (games !is Games.State.Ready) note(io.github.shamlawy.playnext.data.Suggest.NO_GAMES)
-        else if (h.all.isEmpty()) note(NO_GAME)
-        else HandIn.start(h, Games.rawgKey, drop)
+        // a share still kept is over: this one takes its place, or there's nothing to look up
+        val go = games is Games.State.Ready && h.all.isNotEmpty()
+        if (drop || !go) handedIn()
+        if (go) HandIn.start(h, Games.rawgKey, drop) else note(if (games !is Games.State.Ready) io.github.shamlawy.playnext.data.Suggest.NO_GAMES else NO_GAME)
     }
     LaunchedEffect(handed, games) {
         val h = handed ?: return@LaunchedEffect
-        if (games is Games.State.Starting || games is Games.State.Fetching && games.why == null) return@LaunchedEffect
-        handedIn()
-        take(h, false)
+        if (games is Games.State.Starting || games is Games.State.Fetching && (games.why == null || games.checking)) return@LaunchedEffect
+        // kept until its game is found (below): Android may close the app half-way
+        if (HandIn.on != h) take(h, false)
     }
     val got = HandIn.out
     LaunchedEffect(got) {
         val o = got ?: return@LaunchedEffect
         HandIn.taken()
+        handedIn()
+        // on Add its search can still find a share (or say why not); anywhere else it only says so
+        val ask = { name: String?, said: String ->
+            if (!o.drop && name != null && nav.tab == "add") AddForm.ask = name
+            else note(if (name != null && Games.rawgKey.isEmpty()) Add.NO_KEY else said)
+        }
         when (val r = o.r) {
             is HandOver.Result.Found -> {
                 Sounds.play(Sfx.Open)
                 openDeck(listOf(r.x), 0)
             }
-            // a share came to Add: its search can still find it (or say why not)
-            is HandOver.Result.Unsure -> if (o.drop) note(NO_GAME) else AddForm.ask = r.name
-            is HandOver.Result.Offline -> if (o.drop || r.name == null) note("Couldn't look that up: no answer. Try again in a moment.") else AddForm.ask = r.name
+            is HandOver.Result.Unsure -> ask(r.name, NO_GAME)
+            is HandOver.Result.Offline -> ask(r.name, "Couldn't look that up: no answer. Try again in a moment.")
             HandOver.Result.Nameless -> note(NO_GAME)
         }
     }
@@ -673,8 +680,9 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
                 if (o == null) LaunchedEffect(Unit) { step(nav.closeAt(dk)) }
                 else key(o) {
                     PreviewDeck(o, scLib, clock, close = { step(nav.closeAt(dk)) }, say = { t -> edited = PageToast(t, (edited?.n ?: 0) + 1) }) { id ->
-                        // the deck and the Similar sheet under it close, then the game's page opens (as from that sheet)
-                        step(nav.closeAt(if (sc >= 0 && sc == dk - 1) sc else dk))
+                        // the deck and the Similar sheet under it close, then the game's page opens (as from that sheet); a
+                        // dropped link's deck can lie over any sheet, and a note half typed there stays
+                        step(nav.closeAt(if (sc >= 0 && sc == dk - 1 && nav.stack[sc].startsWith("similar:")) sc else dk))
                         nxScope.launch { delay(320); opener(id, null) }
                     }
                 }

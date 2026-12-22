@@ -30,8 +30,26 @@ class SharedNameTest {
 
     @Test fun theLinkInWhatWasHandedOver() {
         assertEquals("https://example.com/q", Handed("", "Look (https://example.com/q).").link)
+        assertEquals("a bracket of its own stays", "https://example.org/wiki/Copper_(video_game)", Handed("", "https://example.org/wiki/Copper_(video_game)").link)
+        assertEquals("https://example.org/wiki/Copper_(video_game)", Handed("", "(https://example.org/wiki/Copper_(video_game)).").link)
         assertNull(Handed("Copper Meadow", "").link)
         assertNull(Handed.of(" ", null))
+    }
+
+    /** A console's number isn't the game's: Similar.same would call it another game. */
+    @Test fun theConsoleIsNotPartOfTheName() {
+        val g = "Copper Meadow"
+        assertEquals(Shared("copper meadow"), SharedName.of(null, "https://www.nintendo.com/us/store/products/copper-meadow-switch-2/"))
+        assertEquals("a game's own number stays", Shared("copper meadow 2"), SharedName.of(null, "https://www.nintendo.com/us/store/products/copper-meadow-2-switch/"))
+        for (t in listOf("$g for Nintendo Switch 2 - Nintendo Official Site", "$g for Nintendo Switch - Nintendo Official Site", "$g on PS5 - Official Trailer", "$g on PlayStation 5", "$g for Xbox Series X|S", "$g on Xbox One", "$g on Switch 2"))
+            assertEquals(t, Shared(g), SharedName.of(t, null))
+        for (t in listOf("Switch 2 Win", "Lantern on the Hill 2", "Waiting for Moonrise", "Ode for PSI")) assertEquals("a name that only looks like one", Shared(t), SharedName.of(t, null))
+    }
+
+    @Test fun aSteamPageWithoutLatinLetters() {
+        assertNull(SharedName.address("https://store.steampowered.com/app/123/_/"))
+        assertNull(SharedName.of(null, "https://store.steampowered.com/app/123/_/"))
+        assertEquals(Shared("Copper Meadow", 123), SharedName.of("Copper Meadow", "https://store.steampowered.com/app/123/_/"))
     }
 
     @Test fun nothingToNameIsNothing() {

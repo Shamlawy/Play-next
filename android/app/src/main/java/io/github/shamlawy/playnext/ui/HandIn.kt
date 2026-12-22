@@ -61,12 +61,17 @@ internal object HandIn {
     var out by mutableStateOf<Out?>(null)
         private set
 
+    /** What is being looked up, or waits to be shown. */
+    var on: Handed? = null
+        private set
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 
     /** Looks [h] up; a newer one replaces one still on its way. */
     fun start(h: Handed, key: String, drop: Boolean) {
         job?.cancel()
+        on = h
         busy = true
         out = null
         job = scope.launch {
@@ -81,7 +86,7 @@ internal object HandIn {
         }
     }
 
-    fun taken() { out = null }
+    fun taken() { out = null; on = null }
 
     private fun word(r: HandOver.Result) = when (r) {
         is HandOver.Result.Found -> "found"
@@ -90,7 +95,7 @@ internal object HandIn {
         is HandOver.Result.Offline -> "no answer"
     }
 
-    internal fun forget() { job?.cancel(); over = false; busy = false; out = null }
+    internal fun forget() { job?.cancel(); over = false; busy = false; out = null; on = null }
 }
 
 /** Reading a drop: which ones to take and what's in them. */
@@ -101,6 +106,8 @@ internal object Drops {
     private val web = Regex("^https?://", RegexOption.IGNORE_CASE)
     private val href = Regex("<a\\b[^>]*href=[\"'](https?://[^\"']+)[\"'][^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val tag = Regex("<[^>]+>")
+    private val space = Regex("\\s+")
+    private val address = Regex("https?://\\S+", RegexOption.IGNORE_CASE)
 
     /** One thing in a drop: its words, its page code, its address. */
     class Item(val text: String?, val html: String?, val uri: String?)
@@ -113,8 +120,12 @@ internal object Drops {
     /** The link (an address, else in the words, else the page code's) with the words beside it as its title. */
     fun handed(l: List<Item>): Handed? {
         val words = l.firstNotNullOfOrNull { it.text?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
-        val a = l.firstNotNullOfOrNull { it.html?.let(href::find) }
-        val said = a?.groupValues?.get(2)?.replace(tag, " ")?.trim().orEmpty().takeUnless { web.containsMatchIn(it) }.orEmpty()
+        val linked = l.firstNotNullOfOrNull { it.html?.let(href::find) }
+        val name = linked?.groupValues?.get(2)?.replace(tag, " ")?.replace(space, " ")?.trim().orEmpty()
+        // words with a link somewhere inside them are about more than that link: only the words count then
+        val own = words.replace(address, " ").replace(space, " ").trim()
+        val a = linked.takeIf { own.isEmpty() || own.equals(name, ignoreCase = true) }
+        val said = if (a == null || web.containsMatchIn(name)) "" else name
         val link = l.firstNotNullOfOrNull { it.uri?.takeIf(web::containsMatchIn) }
             ?: a?.groupValues?.get(1)?.replace("&amp;", "&")?.takeIf { Handed.of(null, words)?.link == null }
         return Handed.of(said, if (link == null || link in words) words else "$words $link")

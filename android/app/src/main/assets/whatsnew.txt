@@ -371,3 +371,9 @@ go=add
 at=
 say=Nexi gathers games you'd probably love by himself once a day, from your favourites and what you're playing, and deals them on the Add tab to swipe through.
 tryIt=Open Add: the card on top says how many he picked (the very first time he needs about a minute). Tap it, swipe right to add a game, left to never see it again. Your picks stay on this phone. Settings › Extra features turns it off.
+
+v=62
+go=add
+at=
+say=Share or drag a game's link into the app and its preview opens by itself: a trailer, a store page or a news story, even when the link doesn't say the game's name.
+tryIt=In YouTube or Chrome, open a game's trailer or store page, tap Share and pick Play next. Then unfold, put Chrome beside the app and drag a link across: the edge lights up, let go anywhere. Nothing is added until you tap Add.
