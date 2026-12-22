@@ -24,6 +24,9 @@ robolectric = "4.17"
 coil = "3.6.3"
 # debug builds only: watches for leaked screens (stable 2.14; 3.0 is still alpha on Oct 28 2026)
 leakcanary = "2.14"
+# the camera on Add (Phase 4 piece 8, read live on Dec 22 2026): CameraX, and Google's reader with its model inside the app
+camerax = "1.7.0"
+mlkitText = "16.0.1"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -51,6 +54,10 @@ junit = { module = "junit:junit", version.ref = "junit" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 leakcanary = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakcanary" }
+camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+camera-compose = { module = "androidx.camera:camera-compose", version.ref = "camerax" }
+mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkitText" }
 # screenshot tests on the JVM (Robolectric draws the composables; no emulator), android-check compares them
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }

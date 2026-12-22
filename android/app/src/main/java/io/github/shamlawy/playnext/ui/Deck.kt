@@ -110,6 +110,9 @@ internal object Deck {
     @Stable
     class Open(val list: List<Suggestion>, start: Int) {
         var i by mutableIntStateOf(start.coerceIn(0, maxOf(0, list.lastIndex)))
+
+        /** A game of it went to your Queue (the camera under it closes with it then). */
+        var added = false
     }
 
     private val decks = LinkedHashMap<String, Open>()
@@ -345,6 +348,7 @@ internal fun PreviewDeck(o: Deck.Open, lib: Library, now: () -> Long, close: () 
                 val back = scope.launch { delay(200); if (o.list.getOrNull(o.i) === it) card.rest() }
                 Deck.add(ctx, it, say) { ok ->
                     back.cancel()
+                    if (ok) o.added = true
                     // you may have looked on meanwhile: then the card on screen stays as it is
                     if (o.list.getOrNull(o.i) === it) { if (ok) next() else card.rest() }
                 }

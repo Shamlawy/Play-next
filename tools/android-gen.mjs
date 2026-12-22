@@ -392,6 +392,8 @@ const APP_DRAWN = {
   compass: '<circle opacity=".35" cx="12" cy="12" r="10"/><path d="M16.6 7.4 13.8 13.8 7.4 16.6l2.8-6.4z"/>',
   book: '<path opacity=".35" d="M11 6.4C9 4.9 6.2 4.3 2.6 4.4v14.4c3.6-.1 6.4.5 8.4 2z"/><path d="M13 6.4c2-1.5 4.8-2.1 8.4-2v14.4c-3.6-.1-6.4.5-8.4 2z"/>',
   camera: '<path opacity=".35" d="M8.6 4.4h6.8l1.7 2.4H20a2 2 0 0 1 2 2v9.4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.8a2 2 0 0 1 2-2h2.9z"/><circle cx="12" cy="13.4" r="4.3"/>',
+  /* the camera's light (Phase 4 piece 8, new on Android): a bolt */
+  bolt: '<circle opacity=".35" cx="12" cy="12" r="10.2"/><path d="M13.4 4.4 6.8 13.2h4.4l-1 6.4 6.8-9h-4.5z"/>',
   play: '<circle opacity=".35" cx="12" cy="12" r="10.2"/><path d="M9.6 7.4v9.2l7.2-4.6z"/>',
   flag: '<rect x="4" y="2.6" width="2.2" height="19" rx="1.1"/><path opacity=".35" d="M6.2 3.6h13.2l-3 4.6 3 4.6H6.2z"/>',
   /* Where was I's 📍 (v212): a map pin, its head lit */

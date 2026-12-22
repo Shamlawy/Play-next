@@ -23,6 +23,9 @@ object HandOver {
         /** The game, for the preview deck. */
         class Found(val x: Suggestion) : Result
 
+        /** Up to three games a picture could be, the likeliest first ([StillPicture]). */
+        class Some(val l: List<Suggestion>) : Result
+
         /** A name, but no game RAWG knows: Add's search can still find it. */
         data class Unsure(val name: String) : Result
 

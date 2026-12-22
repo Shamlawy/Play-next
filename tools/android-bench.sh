@@ -25,10 +25,19 @@ for round in 1 2; do
     # the library writes into its own media folder (DIR) and moves files within it: never point
     # additionalTestOutputDir at it under another name (/sdcard vs /storage/emulated/0 made every move fail); only last
     # run's JSON goes
-    adb shell "rm -f $DIR/*benchmarkData.json" || true
-    adb shell am instrument -w -r -e class "$TPKG.SpeedBenchmark" -e pn.iter "$ITER" \
-      -e androidx.benchmark.suppressErrors EMULATOR -e androidx.benchmark.output.enable true \
-      "$RUNNER" | tr -d '\r' > "$OUT/$side-$round.log"
+    for try in 1 2; do
+      adb shell "rm -f $DIR/*benchmarkData.json" || true
+      adb logcat -c || true
+      adb shell am instrument -w -r -e class "$TPKG.SpeedBenchmark" -e pn.iter "$ITER" \
+        -e androidx.benchmark.suppressErrors EMULATOR -e androidx.benchmark.output.enable true \
+        "$RUNNER" | tr -d '\r' > "$OUT/$side-$round.log"
+      # something (a job, a broadcast) started the app between two cold starts, so nothing was measured: say what did
+      # (a real early start shows here every time, L353), and measure this build once more
+      [ "$try" = 1 ] && grep -q 'must not be running prior to cold start' "$OUT/$side-$round.log" || break
+      started=$(adb logcat -d -s ActivityManager:I | tr -d '\r' | grep "Start proc [0-9]*:$PKG/" | sed 's/.*Start proc/Start proc/' | tail -n 6 || true)
+      echo "::warning::The $side build was already running before a cold start (round $round); measured again. What started it:"
+      echo "${started:-nothing in the log}"
+    done
     if grep -qE 'FAILURES!!!|INSTRUMENTATION_FAILED|INSTRUMENTATION_CODE: 0|Process crashed' "$OUT/$side-$round.log"; then
       tail -n 40 "$OUT/$side-$round.log"
       echo "::error::The benchmark failed on the $side build (round $round)"

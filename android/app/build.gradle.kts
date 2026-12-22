@@ -56,6 +56,8 @@ android {
         targetSdk = 37
         versionCode = code
         versionName = code.toString()
+        // the camera's reader is native code: the phone's kind, and the CI emulator's for the release walk (critic M13)
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         buildConfigField("String", "HELPER", "\"https://playnext-helper.hussamnabil48.workers.dev\"")
         buildConfigField("String", "WEB_ORIGIN", "\"https://shamlawy.github.io\"")
         buildConfigField("String", "REPO", "\"Shamlawy/Play-next\"")
@@ -96,6 +98,8 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        // the reader is 11 MB of native code for each kind of phone, 4.4 MB packed: packed in the download, as the owner was told
+        jniLibs.useLegacyPackaging = true
     }
 
     lint {
@@ -148,6 +152,10 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.compose)
+    implementation(libs.mlkit.text)
     "baselineProfile"(project(":baselineprofile"))
 
     testImplementation(libs.junit)

@@ -109,6 +109,9 @@ object Similar {
         val words = words(n)
     }
 
+    /** The words of a name (no "the", "of"…; Roman numerals as digits), as [same] compares them. */
+    internal fun wordSet(t: String): Set<String> = name(t).words
+
     private val names = ConcurrentHashMap<String, Name>()
 
     private fun name(t: String): Name {

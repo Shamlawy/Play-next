@@ -1,6 +1,8 @@
 package io.github.shamlawy.playnext.ui
 
 import android.content.ClipData
+import android.net.Uri
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -32,15 +34,21 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.HandOver
+import io.github.shamlawy.playnext.data.OcrLine
+import io.github.shamlawy.playnext.data.StillPicture
 import io.github.shamlawy.playnext.kit.Handed
 import io.github.shamlawy.playnext.report.Crumbs
 import io.github.shamlawy.playnext.report.Reporter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Something shared or dropped into the app on its way to the preview deck (Phase 4 piece 6;
@@ -86,10 +94,40 @@ internal object HandIn {
         }
     }
 
+    /**
+     * Reads a dropped picture's words on the phone and finds the game they name. [open] reads it; [done] gives back
+     * Android's leave to open it, once it's read or can't be.
+     */
+    fun picture(key: String, open: suspend () -> List<OcrLine>, done: () -> Unit) {
+        job?.cancel()
+        on = null
+        busy = true
+        out = null
+        job = scope.launch {
+            val l = try {
+                open()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Crumbs.add("drop: a picture that didn't open (${e.message == "too big"})")
+                emptyList()
+            } finally {
+                done()
+            }
+            val r = withTimeoutOrNull(25_000) { StillPicture.find(l, (Games.state.value as? Games.State.Ready)?.lib, key.isNotEmpty(), ::boxSearch) } ?: HandOver.Result.Offline(null)
+            busy = false
+            out = Out(r, true)
+            val how = "drop: a picture, ${word(r)}"
+            Crumbs.add(how)
+            Reporter.report("slow", "Self-test: a $how")
+        }
+    }
+
     fun taken() { out = null; on = null }
 
     private fun word(r: HandOver.Result) = when (r) {
         is HandOver.Result.Found -> "found"
+        is HandOver.Result.Some -> "a few to pick from"
         is HandOver.Result.Unsure -> "not sure"
         HandOver.Result.Nameless -> "no name"
         is HandOver.Result.Offline -> "no answer"
@@ -100,8 +138,8 @@ internal object HandIn {
 
 /** Reading a drop: which ones to take and what's in them. */
 internal object Drops {
-    /** Links and words. A picture on its own waits for the camera's reader (piece 8). */
-    fun takes(types: Collection<String>) = types.any { it.startsWith("text/") }
+    /** Links, words and pictures. */
+    fun takes(types: Collection<String>) = types.any { it.startsWith("text/") || it.startsWith("image/") }
 
     private val web = Regex("^https?://", RegexOption.IGNORE_CASE)
     private val href = Regex("<a\\b[^>]*href=[\"'](https?://[^\"']+)[\"'][^>]*>(.*?)</a>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -131,6 +169,9 @@ internal object Drops {
         return Handed.of(said, if (link == null || link in words) words else "$words $link")
     }
 
+    /** The picture itself, when it's one another app lends. */
+    fun picture(l: List<Item>): String? = l.firstNotNullOfOrNull { it.uri?.takeIf { u -> u.startsWith("content://") } }
+
     private val KNOWN = listOf("youtube", "youtu.be", "steam", "playstation", "xbox", "nintendo", "rawg", "google")
 
     /** The shape of it for a report: words or a link, and which big site; no words of yours, no address. */
@@ -148,9 +189,11 @@ internal object Drops {
  * what was in it. Nothing is added by a drop; the preview it opens asks first.
  */
 @Composable
-internal fun Modifier.takesDrops(take: (Handed?) -> Unit): Modifier {
+internal fun Modifier.takesDrops(picture: (Uri, () -> Unit) -> Unit, take: (Handed?) -> Unit): Modifier {
     val takeNow by rememberUpdatedState(take)
-    val target = remember {
+    val pictureNow by rememberUpdatedState(picture)
+    val activity = LocalActivity.current
+    val target = remember(activity) {
         object : DragAndDropTarget {
             override fun onEntered(event: DragAndDropEvent) { HandIn.over = true }
             override fun onExited(event: DragAndDropEvent) { HandIn.over = false }
@@ -160,7 +203,14 @@ internal fun Modifier.takesDrops(take: (Handed?) -> Unit): Modifier {
                 val e = event.toAndroidDragEvent()
                 val l = Drops.items(e.clipData)
                 Crumbs.add("dropped ${l.size}: " + event.mimeTypes().sorted().joinToString(" ").take(80))
-                takeNow(Drops.handed(l))
+                val h = Drops.handed(l)
+                // a link says more than the picture dragged with it; a picture on its own is read
+                val pic = if (h?.link == null && event.mimeTypes().any { it.startsWith("image/") }) Drops.picture(l) else null
+                if (pic == null) takeNow(h) else {
+                    // Android's leave to open this one picture, asked for before it's read and given back after
+                    val leave = runCatching { activity?.requestDragAndDropPermissions(e) }.getOrNull()
+                    pictureNow(pic.toUri()) { leave?.release() }
+                }
                 return true
             }
         }
