@@ -84,4 +84,4 @@ took ÷ said, so under 1 means faster than promised. The first message of each c
 | E79 | 2026-12-16 3:39 PM | research | 1.5 h | 62 min | 0.69 | I'll record your 4 answers as the suggested ones (b, b, b, a), build Phase 4 piece 1 (▢ and the three steps on ▢), release it as andr | <!-- at=2026-12-16T11:39:49.408Z -->
 | E80 | 2026-12-16 3:57 PM | video | 1.5 h | 45 min | 0.50 | I'll finish ▢, run the tests and screenshots, open the PR and merge android-v57 by myself once the checks pass. ▢ be done around 5:30 | <!-- at=2026-12-16T11:57:42.134Z bg=1 -->
 | E81 | 2026-12-22 12:50 PM | other | 3 min | 12 min | 4.00 | I'll check where the last chat left off and pick the next piece, then give you a real estimate. | <!-- at=2026-12-22T08:50:50.750Z -->
-| E82 | 2026-12-22 1:31 PM | release | 10 min | open |  | for the merge and release of android-v59 if the checks are green; then I start piece 4 and give a new time. | <!-- at=2026-12-22T09:31:02.736Z -->
+| E82 | 2026-12-22 1:31 PM | release | 10 min | 45 min | 4.50 | for the merge and release of android-v59 if the checks are green; then I start piece 4 and give a new time. | <!-- at=2026-12-22T09:31:02.736Z -->
