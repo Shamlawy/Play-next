@@ -181,8 +181,8 @@ class GuideTest {
         rule.onNode(hasContentDescription("What's off?")).performTextInput("the pictures jump")
         rule.onNodeWithText("Send").performClick()
         val end = System.currentTimeMillis() + 5_000
-        // the answer is kept at once; the report goes off the main thread
-        while (sent.isEmpty() && System.currentTimeMillis() < end) { rule.mainClock.advanceTimeBy(100); Thread.sleep(20) }
+        // the answer is kept at once; the report goes off the main thread, and the bar thanks you (Done) a moment after it left
+        while ((sent.isEmpty() || !has("Done")) && System.currentTimeMillis() < end) { rule.mainClock.advanceTimeBy(100); Thread.sleep(20) }
         assertEquals("off", Tried.all()[42])
         assertTrue("sent as a Reported problem: $sent", sent.any { "\"kind\":\"user\"" in it && "Try it v42, something's off: the pictures jump" in it })
         // and What's new says so on that release's card
