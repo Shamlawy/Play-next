@@ -88,4 +88,4 @@ took ÷ said, so under 1 means faster than promised. The first message of each c
 | E83 | 2026-12-22 2:16 PM | release | 15 min | 42 min | 2.80 | to land android-v60. I'll check the releases and the pull request first, then start ▢. | <!-- at=2026-12-22T10:16:47.058Z -->
 | E84 | 2026-12-22 3:31 PM | release | 2 h | 17 min | 0.13 | I'll check android-v62 is out, merge the auto-handoff fix, then fix, test and release android-v63. | <!-- at=2026-12-22T11:31:53.189Z more=15 -->
 | E85 | 2026-12-22 3:49 PM | release | 15 min | open |  | for the two releases (android-v62 and android-v63): I'll tell you when each one is out. The camera piece comes after that. | <!-- at=2026-12-22T11:49:27.946Z -->
-| E86 | 2026-12-22 4:12 PM | kit | 45 min | open |  | the fixes with tests, one full test run, then the camera's pull request. | <!-- at=2026-12-22T12:12:33.108Z -->
+| E86 | 2026-12-22 4:12 PM | kit | 45 min | 16 min | 0.36 | the fixes with tests, one full test run, then the camera's pull request. | <!-- at=2026-12-22T12:12:33.108Z -->
