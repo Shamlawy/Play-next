@@ -28,7 +28,9 @@ describe('auto-handoff', () => {
     await $.prompt.submit({ text: 'thanks' })
     expect(seen[0]).toContain('past the 300k line')
     expect(seen[0]).toContain('create_session')
-    expect(seen[0]).toContain('/effort')
+    expect(seen[0]).toContain('effort = that level')
+    expect(seen[0]).toContain('prompt = the handoff note')
+    expect(seen[0]).not.toContain('/effort')
     expect(seen[1]).toBe('')
   })
 
