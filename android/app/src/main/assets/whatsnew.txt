@@ -377,3 +377,9 @@ go=add
 at=
 say=Share or drag a game's link into the app and its preview opens by itself: a trailer or a store page, even when the link doesn't say the game's name.
 tryIt=In YouTube or Chrome, open a game's trailer or store page, tap Share and pick Play next. Then unfold, put Chrome beside the app and drag a link across: the edge lights up, let go anywhere. Nothing is added until you say so.
+
+v=63
+go=settings
+at=
+say=Once a week the app looks for the pictures your games are missing, by itself, and keeps them. A button does it now, and another brings scores, dates and tags up to date.
+tryIt=Open Settings › Games database and tap Fill missing art for every game: the line counts through them, then says what it filled. Those pictures stay when you reopen the app; what Refresh finds is still practice.

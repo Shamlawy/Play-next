@@ -114,7 +114,16 @@ class ScreensTest {
         rule.setContent { Frame(Look.of(l.takeIf { yours }), Prefs.of(l.takeIf { yours }), now = { now }) { content() } }
         ready()
         rule.onRoot().captureRoboImage("src/test/screenshots/$name-$width.png")
+        // the letters whole: a line squeezed under its own height loses its foot ("up next" in the rail, android-v51 to v62)
+        assertEquals("text cut at its foot in $name-$width", emptyList<String>(), squeezed())
     }
+
+    private fun squeezed(): List<String> = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+        .fetchSemanticsNodes().mapNotNull { n ->
+            val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(out)
+            out.firstOrNull()?.takeIf { it.multiParagraph.height > it.size.height + 1f }?.let { "${it.layoutInput.text.text.take(40)}: ${it.size.height} of ${it.multiParagraph.height}" }
+        }.distinct()
 
     private fun tab(t: String, view: String? = null, l: Library = lib) =
         @Composable { Shell(Nav(t, views = view?.let { mapOf(t to it) } ?: emptyMap()), Games.State.Ready(l, now - 3 * 3_600_000L), go = {}) }
@@ -533,6 +542,19 @@ class ScreensTest {
 
     @Test fun settings412() = shot("settings", 412) { Shell(Nav("home", listOf("settings")), ready, go = {}) }
     @Test fun settings859() = shot("settings", 859) { Shell(Nav("home", listOf("settings")), ready, go = {}) }
+    /** Settings › Games database: missing pictures with the weekly check, Refresh, and dates that can't be right. */
+    @Test fun facts412() = facts(412)
+    @Test fun facts859() = facts(859)
+    private fun facts(w: Int) {
+        val l = Library(kotlinx.serialization.json.JsonObject(ready.lib.state + ("games" to kotlinx.serialization.json.JsonArray(
+            listOf("Moonwell II", "The Very Long Road Back to Lantern Coast").mapIndexed { i, t -> Json.parseToJsonElement("""{"id":"w$i","title":"$t","state":"upcoming","date":"201${8 + i}-03-0${i + 1}"}""") } + (ready.lib.state["games"] as kotlinx.serialization.json.JsonArray)))))
+        Store.prefs.edit().putLong("art:wk:at", now - 2 * 86_400_000L).putInt("art:wk:n", 3).commit()
+        io.github.shamlawy.playnext.data.ArtPass.readWeekly()
+        shot("facts", w, ready = { rule.onNodeWithText("Clear all", substring = true).performScrollTo() }) { Shell(Nav("home", listOf("settings")), Games.State.Ready(l, now), go = {}) }
+        Store.prefs.edit().remove("art:wk:at").remove("art:wk:n").commit()
+        io.github.shamlawy.playnext.data.ArtPass.forget()
+    }
+
     /** After Check now found nothing newer: the card says when it looked (the owner on v5: the tap seemed to do nothing). */
     @Test fun checked412() {
         Store.prefs.edit().putLong("updChecked", now - 20 * 60_000L).commit()
@@ -554,6 +576,8 @@ class ScreensTest {
     /** The phone's font size at 1.3 and 2.0: body words grow, tab names, the pill and header numbers stop at 1.3. */
     @Test fun font13() = shot("font13", 412, font = 1.3f, content = tab("games"))
     @Test fun font20() = shot("font20", 412, font = 2f, content = tab("games"))
+    /** The rail's live tiles grow with the phone's font size: their captions stay whole. */
+    @Test fun railFont13() = shot("rail-font13", 859, font = 1.3f) { Shell(Nav("home"), ready, go = {}) }
     @Test fun settingsFont20() = shot("settings-font20", 412, font = 2f) { Shell(Nav("home", listOf("settings")), ready, go = {}) }
 
     @Test fun noCode412() = shot("no-code", 412, yours = false) { Shell(Nav("home"), Games.State.NoCode, go = {}) }

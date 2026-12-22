@@ -119,6 +119,11 @@ class AddTest {
         val d = Add.blank().set("img", JsonPrimitive("data:image/webp;base64,AAAA")).set("in:img", JsonPrimitive(""))
         assertEquals("an upload shows as the cover", "data:image/webp;base64,AAAA", Add.pic(d, "cover"))
         assertEquals("", Add.pic(d.setAll(Add.put("cover", "", "X")), "cover"))
+        // and the fill after the add leaves the places you emptied empty, until you pick another
+        val out = Add.blank().set("in:title", JsonPrimitive("X")).setAll(Add.putTop(top, "X")).setAll(Add.put("art", "", "X")).setAll(Add.put("hero", "", "X")).setAll(Add.put("cover", "", "X"))
+        assertEquals(emptySet<String>(), ArtFill.gaps(Game(Add.build(out, "n", now, zone))))
+        assertEquals(setOf("cover", "hero"), ArtFill.gaps(Game(Add.build(Add.blank().set("in:title", JsonPrimitive("X")).setAll(Add.put("art", "https://sg/l.png", "X")), "n", now, zone))))
+        assertEquals("https://sg/l.png", Add.build(out.setAll(Add.put("art", "https://sg/l.png", "X")), "n", now, zone).let { assertNull(it["artCleared"]); it["art"]!!.jsonPrimitive.content })
         // a pick over an upload: the upload is gone with it, so emptying the link box leaves no hidden picture
         val picked = d.setAll(Add.put("cover", "https://sg/box.jpg", "X"))
         assertEquals("", Add.pic(picked.set("in:img", JsonPrimitive("")), "cover"))

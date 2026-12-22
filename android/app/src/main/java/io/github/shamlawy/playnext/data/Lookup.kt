@@ -23,6 +23,8 @@ object Lookup {
         data class Game(
             val id: JsonElement, val name: String, val critic: Int, val bg: String, val tags: JsonArray, val about: String,
             val released: String, val users: Double, val count: Int, val sure: Boolean, val why: String,
+            /** RAWG's own genres as our names, for a game that has none. */
+            val genres: String = "",
         ) : Found
     }
 
@@ -70,6 +72,7 @@ object Lookup {
             count = Backup.num(d["ratings_count"], 0.0, 0.0, 1e9).toInt(),
             sure = confirmed || (named && !old),
             why = if (confirmed) "" else if (!named) "it came back with “$who”" else if (old) "“$who” is already out — that looks like an older game in the series" else "",
+            genres = Add.mapGenres(d["genres"] as? JsonArray ?: JsonArray(emptyList())),
         )
     }
 

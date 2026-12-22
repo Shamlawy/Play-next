@@ -45,8 +45,11 @@ class PlayNextApp : Application(), SingletonImageLoader.Factory {
         /** Your games (this phone's copy first, then a look for a newer backup), Android's exit records and the update check: once per process. */
         fun start(app: Application) {
             if (!started.compareAndSet(false, true)) return
+            val demo = io.github.shamlawy.playnext.data.Demo.on(app)
+            // the pictures found for your games are read with them
+            if (!demo) io.github.shamlawy.playnext.data.Kept.dir = java.io.File(app.filesDir, "kept")
             Games.start(app)
-            if (!io.github.shamlawy.playnext.data.Demo.on(app)) {
+            if (!demo) {
                 io.github.shamlawy.playnext.ui.FillIns.on = true
                 Discover.on = true
                 Discover.hold = { io.github.shamlawy.playnext.ui.Reel.up }
@@ -59,6 +62,7 @@ class PlayNextApp : Application(), SingletonImageLoader.Factory {
                 Reporter.ranOnce()
             }
             Updater.schedule(app)
+            if (!demo) runCatching { io.github.shamlawy.playnext.data.ArtPass.schedule(app) }
             // the home-screen widgets follow your games (a new copy, a change, the day's rebuild) and the day's flip
             runCatching { Widgets.watch(app) }
             scope.launch { runCatching { Widgets.arm(app) } }

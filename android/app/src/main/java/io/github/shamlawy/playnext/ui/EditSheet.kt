@@ -109,6 +109,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import io.github.shamlawy.playnext.data.Backup
 import io.github.shamlawy.playnext.data.Edit
+import io.github.shamlawy.playnext.data.Facts
 import io.github.shamlawy.playnext.data.Game
 import io.github.shamlawy.playnext.data.Games
 import io.github.shamlawy.playnext.data.Library
@@ -1170,7 +1171,7 @@ private fun PullBtn(c: Ctx) {
         now.say("Asking RAWG…")
         pending = null
         scope.launch {
-            when (val f = ArtNet.pull(Games.rawgKey, now.g)) {
+            when (val f = ArtNet.pull(Games.rawgKey, Facts.asked(now.g))) {
                 is Lookup.Found.Err -> now.say(f.text)
                 is Lookup.Found.Game -> if (!f.sure) {
                     pending = f

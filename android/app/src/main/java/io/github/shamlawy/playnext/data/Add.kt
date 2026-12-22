@@ -147,7 +147,7 @@ object Add {
             "state" to JsonPrimitive(if (future) "upcoming" else "backlog"),
             "status" to JsonPrimitive(if (h.tba) "tba" else if (future) "rumoured" else "confirmed"),
         )
-        if (!sameGame(h, d)) m += mapOf("in:img" to JsonPrimitive(""), "img" to JsonPrimitive(""))
+        if (!sameGame(h, d)) { m += mapOf("in:img" to JsonPrimitive(""), "img" to JsonPrimitive("")); for (mark in ArtFill.CLEARED.values) m[mark] = null }
         if (otherGame(h, d)) {
             m += mapOf("hero" to JsonPrimitive(""), "art" to JsonPrimitive(""), "steamId" to JsonPrimitive(""), "in:steam" to JsonPrimitive(""), PIC_FOR to JsonPrimitive(""))
             // the last game's art gave this colour; one you picked by hand stays
@@ -175,10 +175,14 @@ object Add {
         else -> d.str(role)
     }
 
-    /** One picture picked for [title] into the form ("" takes it out again); a cover sits in the link box, so emptying the box takes it out too. */
-    fun put(role: String, u: String, title: String): Map<String, JsonElement?> = when (role) {
-        "cover" -> mapOf("in:img" to JsonPrimitive(u), "img" to JsonPrimitive(""), PIC_FOR to JsonPrimitive(title))
-        else -> mapOf(role to JsonPrimitive(u), PIC_FOR to JsonPrimitive(title))
+    /**
+     * One picture picked for [title] into the form ("" takes it out again, and the fill after the add leaves that place
+     * empty: [ArtFill.CLEARED]); a cover sits in the link box, so emptying the box takes it out too.
+     */
+    fun put(role: String, u: String, title: String): Map<String, JsonElement?> {
+        val k = if (role == "cover") "img" else role
+        val pic = if (role == "cover") mapOf("in:img" to JsonPrimitive(u), "img" to JsonPrimitive("")) else mapOf(role to JsonPrimitive(u))
+        return pic + mapOf(PIC_FOR to JsonPrimitive(title), ArtFill.CLEARED.getValue(k) to if (u.isEmpty()) JsonPrimitive(true) else null)
     }
 
     /** Auto-pick's pictures into the form: each job it filled, the others left as they are. */
@@ -254,6 +258,8 @@ object Add {
             "mine" to JsonObject(emptyMap()),
             "comp" to JsonPrimitive(comp),
         )
+        // a picture taken out of the form: the fill after the add leaves its place empty
+        for ((k, mark) in ArtFill.CLEARED) if (Backup.truthy(d[mark]) && Backup.str(m[k]).isEmpty()) m[mark] = JsonPrimitive(true)
         // "Playing now" starts its clock (the v218 hook on `syncPlayed`)
         if (state == "playing") m["plAt"] = JsonPrimitive(now)
         // typed hours are yours (the web's `#f-save` capture hook), so HowLongToBeat never takes them over

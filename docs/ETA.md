@@ -86,3 +86,4 @@ took ÷ said, so under 1 means faster than promised. The first message of each c
 | E81 | 2026-12-22 12:50 PM | other | 3 min | 12 min | 4.00 | I'll check where the last chat left off and pick the next piece, then give you a real estimate. | <!-- at=2026-12-22T08:50:50.750Z -->
 | E82 | 2026-12-22 1:31 PM | release | 10 min | 45 min | 4.50 | for the merge and release of android-v59 if the checks are green; then I start piece 4 and give a new time. | <!-- at=2026-12-22T09:31:02.736Z -->
 | E83 | 2026-12-22 2:16 PM | release | 15 min | 42 min | 2.80 | to land android-v60. I'll check the releases and the pull request first, then start ▢. | <!-- at=2026-12-22T10:16:47.058Z -->
+| E84 | 2026-12-22 3:31 PM | release | 2 h | 17 min | 0.14 | I'll check android-v62 is out, merge the auto-handoff fix, then fix, test and release android-v63. | <!-- at=2026-12-22T11:31:53.189Z -->

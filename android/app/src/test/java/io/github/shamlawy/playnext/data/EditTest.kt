@@ -45,6 +45,30 @@ class EditTest {
         assertEquals(setOf("title", "state", "plAt"), f.keys)
     }
 
+    /** Taken out in Edit (as its buttons write it), saved, laid on the game: no fill brings it back until you pick one. */
+    @Test fun aPictureTakenOutIsNotFilledAgain() {
+        val t = { u: String -> JsonPrimitive(u) }
+        val g0 = Game(Json.parseToJsonElement("""{"id":"p","title":"Paper Tide","state":"backlog","img":"https://x/c.jpg","hero":"https://x/h.jpg","art":"https://x/l.png"}""").jsonObject)
+        fun saved(g: Game, m: Map<String, JsonElement?>): Game {
+            val l = Library(JsonObject(mapOf("games" to JsonArray(listOf(g.o)))))
+            val out = Edit.save(l, g, Edit.open(l, g).setAll(m), now, none)
+            return Library(Practice.laid(JsonObject(l.state + out))).games.single()
+        }
+        assertEquals(emptySet<String>(), ArtFill.gaps(g0))
+        val bare = saved(saved(g0, mapOf("img" to t(""), "imgCleared" to JsonPrimitive(true), "in:img" to t(""))), mapOf("art" to t(""), "artCleared" to JsonPrimitive(true), "in:art" to t("")))
+        assertEquals("both gone", listOf("", ""), listOf(bare["img"], bare["art"]).map(Backup::str))
+        assertEquals("and neither is filled again", emptySet<String>(), ArtFill.gaps(bare))
+        assertNull("the next Edit doesn't say it's about to go", Edit.open(lib, bare)["artCleared"])
+        assertEquals("a Save that changes nothing writes nothing", emptyMap<String, JsonElement>(), Edit.save(lib, bare, Edit.open(lib, bare), now, none))
+        val filled = Game(Json.parseToJsonElement("""{"id":"q","title":"Filled","state":"backlog","art":"https://x/l.png","artCleared":false}""").jsonObject)
+        assertEquals("nor on a game the web's fill left a false on", emptyMap<String, JsonElement>(), Edit.save(lib, filled, Edit.open(lib, filled), now, none))
+        val again = saved(bare, Art.put("art", "https://x/new.png"))
+        assertEquals("https://x/new.png", Backup.str(again["art"]))
+        assertNull("picked again: the note is gone", again["artCleared"])
+        assertTrue("still out", Backup.truthy(again["imgCleared"]))
+        assertEquals("a game that never had one is still filled", setOf("cover", "hero", "art"), ArtFill.gaps(Game(Json.parseToJsonElement("""{"id":"n","title":"N"}""").jsonObject)))
+    }
+
     @Test fun aBlankTitleKeepsTheOldOne() {
         val d = Edit.open(lib, g("a")).set("in:title", JsonPrimitive("   "))
         assertEquals(emptyMap<String, JsonElement>(), Edit.save(lib, g("a"), d, now, none))

@@ -49,7 +49,9 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -62,9 +64,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -72,8 +77,12 @@ import androidx.profileinstaller.ProfileVerifier
 import io.github.shamlawy.playnext.BuildConfig
 import io.github.shamlawy.playnext.Store
 import io.github.shamlawy.playnext.data.Add
+import io.github.shamlawy.playnext.data.ArtPass
 import io.github.shamlawy.playnext.data.Discover
+import io.github.shamlawy.playnext.data.Facts
 import io.github.shamlawy.playnext.data.Games
+import io.github.shamlawy.playnext.data.Going
+import io.github.shamlawy.playnext.data.JsDate
 import io.github.shamlawy.playnext.data.Library
 import io.github.shamlawy.playnext.data.Practice
 import io.github.shamlawy.playnext.data.SteamTags
@@ -108,6 +117,12 @@ fun SettingsSheet(modifier: Modifier, games: Games.State, wide: Boolean, close: 
         BasicText("Settings", style = Type.sheetTitle, modifier = Modifier.padding(bottom = 2.dp))
         BackupCard(games, askCode)
         (games as? Games.State.Ready)?.let { GamesDatabaseCard(it.lib) }
+        (games as? Games.State.Ready)?.let { r ->
+            val now = LocalNow.current
+            val today = java.time.Instant.ofEpochMilli(now()).atZone(Games.zone()).toLocalDate()
+            val l = remember(r.lib, today) { WrongDates(Facts.suspects(r.lib, today).map { WrongDate(it.id, it.title, dayOf(JsDate.utcMidnight(it.date) ?: 0, "d MMMM yyyy", java.time.ZoneOffset.UTC)) }) }
+            if (l.of.isNotEmpty()) WrongDatesCard(l)
+        }
         (games as? Games.State.Ready)?.let { ExtraFeaturesCard(it.lib) }
         SoundsCard()
         TaskbarCard(wide)
@@ -501,8 +516,9 @@ private fun TaskbarCard(wide: Boolean) {
 }
 
 /**
- * Settings › Games database (3-critic.md X6, its first part): whether your RAWG key came along, and Genres from Steam
- * (`S.stGenOff`), which puts Steam's tags first in your games' genres and takes exactly those away again.
+ * Settings › Games database (3-critic.md X6): whether your RAWG key came along; Genres from Steam (`S.stGenOff`), which
+ * puts Steam's tags first in your games' genres and takes exactly those away again; missing pictures, by hand and once a
+ * week ([ArtPass]); and a refresh of scores, dates and tags ([Facts]).
  */
 @Composable
 private fun GamesDatabaseCard(lib: Library) {
@@ -526,6 +542,93 @@ private fun GamesDatabaseCard(lib: Library) {
             else "Steam's own genre tags (Souls-like, Metroidvania, JRPG) come first" + (if (n > 0) " in $n of your games" else "") + ". A game you add gets them by itself. Off takes exactly those away again.",
             style = Type.note,
         )
+        MissingPictures()
+        Refresh()
+    }
+}
+
+/** Fill missing art for every game (`#s-sgbulk`) and the weekly check that does it by itself (Android's addition, the owner's pick). */
+@Composable
+private fun MissingPictures() {
+    val ctx = LocalContext.current
+    val week by ArtPass.weekly.collectAsStateWithLifecycle()
+    BasicText("Missing pictures", style = Type.kicker, modifier = Modifier.padding(top = 4.dp))
+    BasicText("Goes through your whole list and fills only what's empty: logo, backdrop, cover. Anything you picked stays, and so does a backdrop you switched off. What it finds is kept on this phone.", style = Type.note)
+    val going = ArtPass.going.collectAsStateWithLifecycle()
+    val said = ArtPass.said.collectAsStateWithLifecycle()
+    LongLook("Fill missing art for every game", "Working", going, said) { ArtPass.start(ctx) }
+    week?.let { w ->
+        BasicText("Check every week by itself", style = Type.kicker, modifier = Modifier.padding(top = 4.dp))
+        Chips(GENRE_CHOICES, if (w.on) "on" else "off") { if ((it == "on") != w.on) ArtPass.weekly(ctx, it == "on") }
+        BasicText(
+            when {
+                !w.on -> "Off: only the button looks for pictures."
+                w.at == 0L -> "The first check comes within a week, at a quiet moment."
+                else -> "Last check: ${remember(w.at) { dayOf(w.at) }}, " + (if (w.n == 0) "nothing new to fill." else "filled ${w.n} picture${if (w.n == 1) "" else "s"}.")
+            },
+            style = Type.note,
+        )
+    }
+}
+
+/** "22 December" on the phone's own calendar. */
+private fun dayOf(t: Long, how: String = "d MMMM", zone: ZoneId = Games.zone()): String =
+    java.time.Instant.ofEpochMilli(t).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern(how, java.util.Locale.ENGLISH))
+
+/** Refresh scores, dates and tags (`#s-refresh`). */
+@Composable
+private fun Refresh() {
+    BasicText("Critic scores", style = Type.kicker, modifier = Modifier.padding(top = 4.dp))
+    BasicText(
+        "Only games RAWG matches by name get touched. An unannounced sequel often matches an older game in its series, so those are skipped and counted: open one's Edit and pull it yourself to see what it found. " +
+            "Unreleased games have no critic score, so run this again after a game is out. Practice for now: it resets when the app reopens.",
+        style = Type.note,
+    )
+    val going = Facts.going.collectAsStateWithLifecycle()
+    val said = Facts.said.collectAsStateWithLifecycle()
+    LongLook("Refresh scores, dates and tags", "Checking", going, said) { Facts.start() }
+}
+
+/** A button that looks at every game, and under it how far it is ("Working… 3 of 40 · <title>") or what it came to. Only the line redraws as it goes. */
+@Composable
+private fun LongLook(label: String, doing: String, going: State<Going?>, said: State<String?>, start: () -> Unit) {
+    // a tap while it's going does nothing: the line under it says how far it is
+    Btn(label) { if (going.value == null) { Sounds.play(Sfx.Tap); start() } }
+    LookLine(doing, going, said)
+}
+
+@Composable
+private fun LookLine(doing: String, going: State<Going?>, said: State<String?>) {
+    val g = going.value
+    val t = if (g != null) (if (g.n == 0) "$doing…" else "$doing ${g.i} of ${g.n} · ${g.title}") else said.value ?: return
+    BasicText(
+        t, style = Type.note.copy(color = Pn.ice), maxLines = if (g != null) 1 else 4, overflow = TextOverflow.Ellipsis,
+        // TalkBack says what it came to, not every game on the way
+        modifier = if (g != null) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+}
+
+/** One game whose [date] ("1 March 2019") can't be right. */
+private data class WrongDate(val id: String, val title: String, val date: String)
+
+@Immutable
+private data class WrongDates(val of: List<WrongDate>)
+
+/** Dates that look wrong (index.html 8588), only there when there are some: a game you wait for with a date that has passed. Clearing also forgets the wrong match. */
+@Composable
+private fun WrongDatesCard(dates: WrongDates) {
+    val l = dates.of
+    Card {
+        BasicText("Dates that look wrong", style = Type.head)
+        BasicText("${l.size} to check. You're waiting for these, but their date has already passed: usually an older game in the series, matched by mistake. Clearing one also forgets the wrong match, so a refresh won't put it back.", style = Type.note)
+        for (g in l) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                BasicText(g.title, style = Type.body.copy(color = Pn.white), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                BasicText(g.date, style = Type.note.copy(color = Pn.hot), maxLines = 1)
+            }
+            Btn("Clear", modifier = Modifier.semantics { contentDescription = "Clear the date of ${g.title}" }) { Sounds.play(Sfx.Tap); Facts.clear(listOf(g.id)) }
+        }
+        if (l.size > 1) Btn("Clear all ${l.size}") { Sounds.play(Sfx.Add); Facts.clear(l.map { it.id }) }
     }
 }
 

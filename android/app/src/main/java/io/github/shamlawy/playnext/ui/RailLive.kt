@@ -87,8 +87,13 @@ import kotlin.math.ceil
  * carries on from there. Calm: one copy, still, scrolled by the finger. Paused while the rail is hidden.
  */
 
-/** A tile's height: 8 of air, the 44 picture, 6, the value's line, the caption's line, 7 (the web's 58-wide tile, grown for the 112 rail). */
-internal val STRIP_TILE_H = 94.dp
+/**
+ * A tile's height: 8 of air, the 44 picture, 6, the value's line, 1, the caption's line, 7 (the web's 58-wide tile, grown
+ * for the 112 rail). The two lines are Poppins' own height (1.4 of the size, 18.2 and 14: taller than the styles' line
+ * heights) and grow with the phone's font size as [fixed] lets them, or the caption is cut at its foot.
+ */
+@Composable
+internal fun stripTileH(): Dp = 66.dp + 34.dp * LocalDensity.current.fontScale.coerceIn(1f, FIXED_SCALE_MAX)
 
 /** The gap under each tile (`.rlv-k` gap 10 and its 10 at the foot, so each tile and its gap is one step). */
 private val STRIP_GAP = 10.dp
@@ -165,8 +170,9 @@ internal fun LiveStrip(
             )
             return@BoxWithConstraints
         }
-        if (maxHeight < STRIP_TILE_H) return@BoxWithConstraints
-        val copy = (STRIP_TILE_H + STRIP_GAP) * tiles.size
+        val tileH = stripTileH()
+        if (maxHeight < tileH) return@BoxWithConstraints
+        val copy = (tileH + STRIP_GAP) * tiles.size
         // with TalkBack exploring by touch, the still strip: only one copy can be read, and a drifting one slides away
         // from under the finger
         val ctx = LocalContext.current
@@ -270,7 +276,7 @@ private fun StripTile(t: Strip.Tile, volt: Color, onClick: () -> Unit) {
     val label = if (g != null) "${g.title}: ${t.v} ${t.s}" else "${t.v} ${t.s}"
     Column(
         Modifier
-            .size(STRIP_TILE_W, STRIP_TILE_H)
+            .size(STRIP_TILE_W, stripTileH())
             .background(Pn.card, TILE_SHAPE)
             .clip(TILE_SHAPE)
             .clickable(role = Role.Button, onClick = onClick)

@@ -136,9 +136,17 @@ class EditSheetTest {
         rule.mainClock.advanceTimeBy(100)
         assertEquals("Save closes Edit, back to the page", listOf("game:a"), nav.stack)
         // the note right away: on a busy machine the wait below can outlast its 2.4s
-        Snapshot.sendApplyNotifications()
-        rule.mainClock.advanceTimeBy(100)
-        rule.onNodeWithText("Saved").assertExists()
+        // a frame at a time, about a second in all, with real time between: three test processes at once are slow to draw it
+        var said = false
+        for (i in 0 until 60) {
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idle()
+            rule.mainClock.advanceTimeByFrame()
+            said = rule.onAllNodes(hasText("Saved")).fetchSemanticsNodes().isNotEmpty()
+            if (said) break
+            Thread.sleep(20)
+        }
+        assertTrue("the Saved line", said)
         waitFor("the practice copy has the new name") { ready.lib.games.first { it.id == "a" }.title == "Starfall Lantern Deluxe" }
         assertTrue("the page shows the new name", rule.onAllNodes(hasText("Starfall Lantern Deluxe")).fetchSemanticsNodes().isNotEmpty())
     }
