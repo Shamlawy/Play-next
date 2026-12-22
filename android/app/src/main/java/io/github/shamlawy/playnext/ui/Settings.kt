@@ -49,6 +49,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -63,8 +64,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,7 +117,12 @@ fun SettingsSheet(modifier: Modifier, games: Games.State, wide: Boolean, close: 
         BasicText("Settings", style = Type.sheetTitle, modifier = Modifier.padding(bottom = 2.dp))
         BackupCard(games, askCode)
         (games as? Games.State.Ready)?.let { GamesDatabaseCard(it.lib) }
-        (games as? Games.State.Ready)?.let { WrongDatesCard(it.lib) }
+        (games as? Games.State.Ready)?.let { r ->
+            val now = LocalNow.current
+            val today = java.time.Instant.ofEpochMilli(now()).atZone(Games.zone()).toLocalDate()
+            val l = remember(r.lib, today) { WrongDates(Facts.suspects(r.lib, today).map { WrongDate(it.id, it.title, dayOf(JsDate.utcMidnight(it.date) ?: 0, "d MMMM yyyy", java.time.ZoneOffset.UTC)) }) }
+            if (l.of.isNotEmpty()) WrongDatesCard(l)
+        }
         (games as? Games.State.Ready)?.let { ExtraFeaturesCard(it.lib) }
         SoundsCard()
         TaskbarCard(wide)
@@ -545,7 +553,7 @@ private fun MissingPictures() {
     val ctx = LocalContext.current
     val week by ArtPass.weekly.collectAsStateWithLifecycle()
     BasicText("Missing pictures", style = Type.kicker, modifier = Modifier.padding(top = 4.dp))
-    BasicText("Goes through your whole list and fills only what's empty: logo, backdrop, cover. Anything you picked, or took out, stays that way. What it finds is kept on this phone.", style = Type.note)
+    BasicText("Goes through your whole list and fills only what's empty: logo, backdrop, cover. Anything you picked stays, and so does a backdrop you switched off. What it finds is kept on this phone.", style = Type.note)
     val going = ArtPass.going.collectAsStateWithLifecycle()
     val said = ArtPass.said.collectAsStateWithLifecycle()
     LongLook("Fill missing art for every game", "Working", going, said) { ArtPass.start(ctx) }
@@ -593,23 +601,30 @@ private fun LongLook(label: String, doing: String, going: State<Going?>, said: S
 private fun LookLine(doing: String, going: State<Going?>, said: State<String?>) {
     val g = going.value
     val t = if (g != null) (if (g.n == 0) "$doing…" else "$doing ${g.i} of ${g.n} · ${g.title}") else said.value ?: return
-    BasicText(t, style = Type.note.copy(color = Pn.ice), maxLines = if (g != null) 1 else 4, overflow = TextOverflow.Ellipsis)
+    BasicText(
+        t, style = Type.note.copy(color = Pn.ice), maxLines = if (g != null) 1 else 4, overflow = TextOverflow.Ellipsis,
+        // TalkBack says what it came to, not every game on the way
+        modifier = if (g != null) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
+
+/** One game whose [date] ("1 March 2019") can't be right. */
+private data class WrongDate(val id: String, val title: String, val date: String)
+
+@Immutable
+private data class WrongDates(val of: List<WrongDate>)
 
 /** Dates that look wrong (index.html 8588), only there when there are some: a game you wait for with a date that has passed. Clearing also forgets the wrong match. */
 @Composable
-private fun WrongDatesCard(lib: Library) {
-    val now = LocalNow.current
-    val today = java.time.Instant.ofEpochMilli(now()).atZone(Games.zone()).toLocalDate()
-    val l = remember(lib, today) { Facts.suspects(lib, today) }
-    if (l.isEmpty()) return
+private fun WrongDatesCard(dates: WrongDates) {
+    val l = dates.of
     Card {
         BasicText("Dates that look wrong", style = Type.head)
         BasicText("${l.size} to check. You're waiting for these, but their date has already passed: usually an older game in the series, matched by mistake. Clearing one also forgets the wrong match, so a refresh won't put it back.", style = Type.note)
         for (g in l) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 BasicText(g.title, style = Type.body.copy(color = Pn.white), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                BasicText(remember(g.date) { dayOf(JsDate.utcMidnight(g.date) ?: 0, "d MMMM yyyy", java.time.ZoneOffset.UTC) }, style = Type.note.copy(color = Pn.hot), maxLines = 1)
+                BasicText(g.date, style = Type.note.copy(color = Pn.hot), maxLines = 1)
             }
             Btn("Clear", modifier = Modifier.semantics { contentDescription = "Clear the date of ${g.title}" }) { Sounds.play(Sfx.Tap); Facts.clear(listOf(g.id)) }
         }

@@ -131,6 +131,84 @@ class ArtPassTest {
         assertTrue("none counts as looked up", Pictures.held().tried.isEmpty())
     }
 
+    private fun games(n: Int) = Games.State.Ready(Library(Json.parseToJsonElement("""{"games":[${(1..n).joinToString(",") { """{"id":"g$it","title":"Game $it"}""" }}],"played":[],"duels":[]}""").jsonObject), 0)
+
+    @Test fun offlineWithAFewLeftIsNotNothingToFill() {
+        online = false
+        state.value = games(2)
+        ArtPass.start(ctx)
+        waitFor("done") { ArtPass.going.value == null }
+        assertEquals("The picture stores stopped answering: filled 0 pictures so far. Try again later.", ArtPass.said.value)
+        var ran: Boolean? = null
+        CoroutineScope(Dispatchers.Default).launch { ran = ArtPass.week(ctx) }
+        waitFor("the week's too") { ran != null }
+        assertEquals(false, ran)
+        assertFalse(Store.prefs.contains("art:wk:at"))
+    }
+
+    /** Android ends the weekly job (or the app) after the 12th of 14: ten were already in the file, and the card says so. */
+    @Test fun whatItFoundIsKeptAlongTheWay() {
+        state.value = games(14)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val get = ArtNet.get
+        var twelfth = false
+        ArtNet.get = { url -> if (url.contains("Game%2012") || url.contains("Game+12")) { twelfth = true; gate.await() }; get(url) }
+        val job = CoroutineScope(Dispatchers.Default).launch { ArtPass.week(ctx) }
+        waitFor("ten filed") { ArtPass.weekly.value?.n == 30 }
+        Pictures.forget()
+        assertEquals("in the file, with the look still going", 10, Pictures.held().pics.size)
+        assertTrue(ArtPass.weekly.value!!.at > 0)
+        waitFor("on the twelfth") { twelfth }
+        job.cancel()
+        waitFor("ended") { job.isCompleted }
+        assertEquals("the 11th too", 11, Pictures.held().pics.size)
+        assertEquals("and the card counts it", 33, ArtPass.weekly.value!!.n)
+    }
+
+    @Test fun aGameDeletedForPracticeKeepsItsPictures() {
+        Pictures.add(mapOf("a" to mapOf("hero" to JsonPrimitive("https://sg/kept"))), mapOf("a" to 5L), setOf("a", "b", "c"))
+        Games.change(mapOf(Practice.GONE to Practice.gone(null, "a", true)))
+        waitFor("it's gone, for now") { (state.value as Games.State.Ready).lib.games.map { it.id } == listOf("b", "c") }
+        ArtPass.start(ctx)
+        waitFor("done") { ArtPass.going.value == null }
+        Pictures.forget()
+        assertEquals("back when the app reopens, pictures and all", setOf("a", "b"), Pictures.held().pics.keys)
+    }
+
+    @Test fun anotherCodeEndsTheLooks() {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val get = ArtNet.get
+        ArtNet.get = { url -> gate.await(); get(url) }
+        ArtPass.start(ctx)
+        Facts.start()
+        waitFor("both on their way") { (ArtPass.going.value?.n ?: 0) > 0 && (Facts.going.value?.n ?: 0) > 0 }
+        // "Use a different restore code"
+        Games.forget(ctx)
+        waitFor("the restore screen") { state.value is Games.State.NoCode }
+        gate.complete(Unit)
+        waitFor("both ended") { ArtPass.going.value == null && Facts.going.value == null }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(ArtPass.said.value)
+        assertNull(Facts.said.value)
+        assertTrue(Pictures.held().pics.isEmpty())
+        assertNull(Games.practiced(Practice.GAMES))
+    }
+
+    /** Cleared (or renamed) while Refresh was asking about it: the answer is about the old match. */
+    @Test fun aMatchClearedMeanwhileIsNotPutBack() {
+        state.value = Games.State.Ready(Library(Json.parseToJsonElement("""{"games":[{"id":"w","title":"Waited For","state":"upcoming","date":"2019-01-01","rawgId":4,"rawgOk":true}],"played":[],"duels":[]}""").jsonObject), 0)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        ArtNet.get = { gate.await(); 200 to """{"id":4,"name":"Waited For 2","released":"2019-01-01","metacritic":70}""" }
+        Facts.start()
+        waitFor("asking") { (Facts.going.value?.n ?: 0) > 0 }
+        Facts.clear(listOf("w"))
+        waitFor("cleared") { str("w", "date") == "" }
+        gate.complete(Unit)
+        waitFor("done") { Facts.going.value == null }
+        assertEquals("0 scores, 0 dates and 0 tagged.", Facts.said.value)
+        assertEquals(listOf("", "tba", "", "false"), listOf("date", "status", "rawgId", "rawgOk").map { str("w", it) })
+    }
+
     @Test fun theWeeklyCheckSaysWhenAndHowMany() {
         var ran: Boolean? = null
         CoroutineScope(Dispatchers.Default).launch { ran = ArtPass.week(ctx) }

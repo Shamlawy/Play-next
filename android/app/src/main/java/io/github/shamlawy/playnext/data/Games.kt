@@ -137,8 +137,10 @@ object Games {
                 Reporter.secrets = emptyList()
                 Reporter.lib = ""
                 _state.value = State.NoCode
-                Discover.drop()
+                // the looks on their way first: they mustn't write into what Discover's drop then clears away
+                Facts.drop()
                 ArtPass.drop()
+                Discover.drop()
             }
         }
     }

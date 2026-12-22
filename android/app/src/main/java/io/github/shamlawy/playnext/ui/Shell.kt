@@ -1059,7 +1059,7 @@ fun Rail(
         val roomy = maxHeight >= need
         // the LIVE label and the strip only when one tile fits under it, and once there are tiles to show (not while
         // your games are still loading); otherwise the room stays empty, keeping Add and Settings at the foot
-        val live: (@Composable (Modifier) -> Unit)? = if (strip != null && maxHeight >= need + STRIP_TILE_H + 10.dp) {
+        val live: (@Composable (Modifier) -> Unit)? = if (strip != null && maxHeight >= need + stripTileH() + 10.dp) {
             { m -> LiveStrip(strip, look.volt, calm, at.shown, openTile, toGames, m) }
         } else null
         RailColumn(tab, shown, view, pick, pickView, settings, look.volt, shape, roomy, if (seat) SEAT_ROOM else 0.dp, dice, still = calm || !at.shown, live)
@@ -1069,7 +1069,7 @@ fun Rail(
 /** The rail's height with its usual gaps: four tabs, the gap, a line, Add and Settings. */
 private val RAIL_TALL = 14.dp * 2 + 48.dp * 6 + 1.dp + 10.dp * 7
 
-/** What the live part adds over [RAIL_TALL]: a line, the dice and the LIVE label, and their gaps (the strip itself, one [STRIP_TILE_H] at least, is asked for apart). */
+/** What the live part adds over [RAIL_TALL]: a line, the dice and the LIVE label, and their gaps (the strip itself, one [stripTileH] at least, is asked for apart). */
 private val RAIL_LIVE = 1.dp + 48.dp + LIVE_LABEL_H + 10.dp * 3
 
 /** One view's line in the rail (a 48 touch). */

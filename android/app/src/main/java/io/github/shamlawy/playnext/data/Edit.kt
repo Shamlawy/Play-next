@@ -99,7 +99,9 @@ object Edit {
     /** The draft a game's Edit opens with (`openEdit`: a game with a played record reads as Played). */
     fun open(lib: Library, g: Game): Draft {
         val rec = lib.played.firstOrNull { it.id == g.id }
-        val d = if (rec != null && g.rawState != "played") JsonObject(g.o + ("state" to JsonPrimitive("played"))) else g.o
+        // "taken out" is about this draft here (Look says "tap Save"): what an earlier Save noted stays on the game
+        val o = JsonObject(g.o - ArtFill.CLEARED.values.toSet())
+        val d = if (rec != null && g.rawState != "played") JsonObject(o + ("state" to JsonPrimitive("played"))) else o
         return Draft(d, rec?.let { JsonObject(emptyMap()) })
     }
 
@@ -431,6 +433,14 @@ object Edit {
         val base = collect(g, open(lib, g))
         val f = LinkedHashMap<String, JsonElement>()
         for ((k, v) in next) if (!same(base[k], v) && !same(g[k], v)) f[k] = v
+        // a picture you took out is noted, so no fill brings it back ([ArtFill.gaps]); a new one forgets the note
+        for ((k, mark) in ArtFill.CLEARED) {
+            val empty = Backup.str(next[k]).isEmpty()
+            // a backdrop goes with `bgOff`, which can be switched back on
+            val out = empty && (Backup.truthy(d[mark]) || (k != "hero" && Backup.str(g[k]).isNotEmpty()))
+            if (out && !Backup.truthy(g[mark])) f[mark] = JsonPrimitive(true)
+            if (!empty && Backup.truthy(g[mark])) f[mark] = JsonNull
+        }
         // `open` reads a recorded game as Played; that repair is the web's too
         if (g.rawState != d.str("state").ifEmpty { "upcoming" }) f["state"] = next["state"]!!
         // whose numbers: changed hours are yours, or HowLongToBeat's when they're its own
