@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -245,6 +246,14 @@ fun Shell(nav: Nav, games: Games.State, queue: QueueHold = remember { QueueHold(
         if (e.go == "reel") Reel.replay()
         // unfolded he says the first step from his seat (folded, the bar alone says it)
         nx.say(Guide.line(e))
+    }
+    // Nexi's line once he has gathered new picks (Discover); not over the reel, What's new or a release being tried
+    val found by io.github.shamlawy.playnext.data.Discover.news.collectAsState()
+    LaunchedEffect(found, Reel.up, trying, nav.stack.isEmpty()) {
+        val t = found ?: return@LaunchedEffect
+        if (Reel.up || trying != null || nav.stack.isNotEmpty()) return@LaunchedEffect
+        io.github.shamlawy.playnext.data.Discover.said()
+        nx.say(t)
     }
     // the line Edit leaves at the foot once it closes ("Saved")
     var edited by remember { mutableStateOf<PageToast?>(null) }

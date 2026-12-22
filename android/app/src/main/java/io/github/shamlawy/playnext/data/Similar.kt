@@ -4,6 +4,7 @@ import io.github.shamlawy.playnext.gen.Web
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -19,8 +20,9 @@ import kotlin.math.ln
 /**
  * Similar games (index.html 13460-13590, 20139-20170, 22239-22440; android/parity/2-map/2-edit.md §7e-7g): the games in
  * your library most like one (`simLocal`), how alike two names are (`simSame`), and Steam players' "More like this"
- * (`stMore`, the helper's `POST /steam {more}`). Read only: the web keeps Steam's list in `S.stMore` for 14 days; here a
- * fresh answer lives in memory until the app is opened again, and the backup's copy is read as it is.
+ * (`stMore`, the helper's `POST /steam {more}`). The web keeps Steam's list in `S.stMore` for 14 days and Nexi's picks in
+ * `S.simCache3` for 30; here a fresh answer is kept as long on this phone ([Kept], M9: Discover asks for up to five games
+ * a day, and the picks are the helper's dearest call), and the backup's copy is read as it is.
  */
 object Similar {
     /** One game in your library like another: how alike (`s`, 0-1) and how many tags they share. */
@@ -147,6 +149,7 @@ object Similar {
     /** This run's answers: Steam id, when, the list. An empty one is asked again after [EMPTY_FOR] (the web keeps only a non-empty list). */
     private val mem = ConcurrentHashMap<String, Triple<Long, Long, List<St>>>()
     private const val EMPTY_FOR = 10 * 60_000L
+    private const val ST_KEEP = 14 * JsDate.DAY
     private val busy = ConcurrentHashMap.newKeySet<String>()
 
     /** What changed (a counter), so the sheet redraws when Steam answers. */
@@ -175,9 +178,9 @@ object Similar {
     fun cached(lib: Library, g: Game, now: Long): List<St>? {
         val id = Reviews.stId(g)
         if (id == 0L) return null
-        mem[g.id]?.let { (sid, t, l) -> if (sid == id && (l.isNotEmpty() || now - t < EMPTY_FOR)) return l }
+        mem[g.id]?.let { (sid, t, l) -> if (sid == id && now - t < (if (l.isEmpty()) EMPTY_FOR else ST_KEEP)) return l }
         val c = (lib["stMore"] as? JsonObject)?.get(g.id) as? JsonObject ?: return null
-        if (Backup.num(c["id"], 0.0, 0.0, 1e12).toLong() != id || now - Backup.num(c["t"], 0.0, 0.0, 1e15) >= 14 * JsDate.DAY) return null
+        if (Backup.num(c["id"], 0.0, 0.0, 1e12).toLong() != id || now - Backup.num(c["t"], 0.0, 0.0, 1e15) >= ST_KEEP) return null
         return (c["l"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::st) }
     }
 
@@ -188,19 +191,20 @@ object Similar {
         val id = Reviews.stId(g)
         if (id == 0L || cached(lib, g, now) != null || !busy.add(g.id)) return
         err.remove(g.id)  // a failure from an earlier open never shows while this ask runs
-        seen.value++
+        seen.update { it + 1 }
         try {
             val body = buildJsonObject { put("cc", cc); putJsonArray("items") {}; put("more", id) }.toString()
             val j = Json.parseToJsonElement(post(body)) as? JsonObject
             val l = (((j?.get("more") as? JsonObject)?.get("games")) as? JsonArray).orEmpty().take(14).mapNotNull { (it as? JsonObject)?.let(::st) }
             mem[g.id] = Triple(id, now, l)
+            if (l.isNotEmpty()) Kept.answers(::saved)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             err[g.id] = (if (e is Recap.HelperError) e.message ?: "" else e.toString()).take(80)
         } finally {
             busy.remove(g.id)
-            seen.value++
+            seen.update { it + 1 }
         }
     }
 
@@ -299,12 +303,12 @@ object Similar {
      * `simFind`: the helper names games like [g] (yours and [g] itself left out), each of the first 12 is checked on RAWG
      * (`search_precise`, the closest name at .6 or more) and up to 10 real ones are kept, one per RAWG game. Without a RAWG
      * key the names come without pictures. A helper from before `/similar` (or no network) gives the same series instead.
-     * Never throws: a failure lands in [findErr]. Nothing is written (the web's `S.simCache3` stays the backup's).
+     * Never throws: a failure lands in [findErr]. The answer is kept on this phone (the web's `S.simCache3` stays the backup's).
      */
     suspend fun find(lib: Library, rk: Rank, g: Game, rawgKey: String, now: Long) {
         if (found(lib, g, now) != null || !finding.add(g.id)) return
         findErr.remove(g.id)  // an earlier open's failure never shows while this ask runs
-        seen.value++
+        seen.update { it + 1 }
         try {
             val mine = lib.games.map { normT(it.title) }.toSet()
             var how = "ai"
@@ -353,13 +357,14 @@ object Similar {
                 }
             } else emptyList()
             found[g.id] = Found(now, out, how)
+            if (how == "ai" && out.isNotEmpty()) Kept.answers(::saved)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             findErr[g.id] = (e.message ?: "").take(120)
         } finally {
             finding.remove(g.id)
-            seen.value++
+            seen.update { it + 1 }
         }
     }
 
@@ -369,6 +374,55 @@ object Similar {
         listOf(p.released.take(4), p.genres.take(2).joinToString(", "), if (p.mc > 0) "MC ${p.mc}" else "").filter { it.isNotEmpty() }.joinToString(" · "),
         Suggestion.Who.Nexi, tags = strs(JsonArray((p.rawg?.get("tags") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get("name") })).take(8), rawg = p.rawg,
     )
+
+    // ---- the answers kept on this phone (3-critic.md M9) ----
+
+    /** `simHit(h)`: a RAWG record cut down to what an add and the preview read, as the web stores it. */
+    fun hit(h: JsonObject): JsonObject {
+        fun named(e: Any?) = (e as? JsonArray).orEmpty().mapNotNull { x -> (x as? JsonObject)?.get("name")?.let(Backup::str)?.ifEmpty { null } }
+        fun names(l: List<String>) = JsonArray(l.map { JsonObject(mapOf("name" to JsonPrimitive(it))) })
+        val tags = (h["tags"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { Backup.str(it["language"]).ifEmpty { "eng" } == "eng" }.take(8)
+        return JsonObject(LinkedHashMap<String, kotlinx.serialization.json.JsonElement>().apply {
+            for (k in listOf("id", "name", "released", "background_image", "tba", "playtime", "metacritic")) h[k]?.let { put(k, it) }
+            put("genres", names(named(h["genres"])))
+            put("tags", JsonArray(tags.map { t -> JsonObject(mapOf("name" to JsonPrimitive(Backup.str(t["name"])), "language" to JsonPrimitive("eng"))) }))
+            put("platforms", JsonArray((h["platforms"] as? JsonArray).orEmpty().mapNotNull { p ->
+                ((p as? JsonObject)?.get("platform") as? JsonObject)?.get("name")?.let { n -> JsonObject(mapOf("platform" to JsonObject(mapOf("name" to n)))) }
+            }))
+        })
+    }
+
+    /** The web's cap on `S.stMore`, and the same for the picks: the newest [MOST] games' answers. */
+    private const val MOST = 40
+
+    /** This run's answers worth keeping, as the web's `simCache3` and `stMore` hold them. */
+    internal fun saved(): JsonObject = buildJsonObject {
+        put("sim", JsonObject(found.entries.filter { it.value.how == "ai" && it.value.l.isNotEmpty() }.sortedByDescending { it.value.t }.take(MOST).associate { (id, f) ->
+            id to buildJsonObject {
+                put("t", f.t); put("how", f.how)
+                put("l", JsonArray(f.l.map { p -> JsonObject((p.rawg?.let(::hit) ?: JsonObject(mapOf("name" to JsonPrimitive(p.name)))) + ("why" to JsonPrimitive(p.why))) }))
+            }
+        }))
+        put("st", JsonObject(mem.entries.filter { it.value.third.isNotEmpty() }.sortedByDescending { it.value.second }.take(MOST).associate { (gid, m) ->
+            gid to buildJsonObject {
+                put("id", m.first); put("t", m.second)
+                put("l", JsonArray(m.third.map { x -> buildJsonObject { put("id", x.id); put("name", x.name); put("tags", JsonArray(x.tags.map(::JsonPrimitive))); put("desc", x.desc) } }))
+            }
+        }))
+    }
+
+    /** What an earlier run kept, under anything asked since; one past its days reads as not there. */
+    internal fun restore(o: JsonObject) {
+        fun t(c: JsonObject) = Backup.num(c["t"], 0.0, 0.0, 1e15).toLong()
+        (o["sim"] as? JsonObject)?.forEach { (id, e) ->
+            val c = e as? JsonObject ?: return@forEach
+            found.putIfAbsent(id, Found(t(c), (c["l"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { h -> pick(h) } }, "ai"))
+        }
+        (o["st"] as? JsonObject)?.forEach { (id, e) ->
+            val c = e as? JsonObject ?: return@forEach
+            mem.putIfAbsent(id, Triple(Backup.num(c["id"], 0.0, 0.0, 1e12).toLong(), t(c), (c["l"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let(::st) }))
+        }
+    }
 
     internal fun forget() {
         mem.clear(); busy.clear(); err.clear(); post = realPost

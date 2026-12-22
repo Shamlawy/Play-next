@@ -25,6 +25,8 @@ class Suggestion(
     val name: String, val why: String, val img: String, val img2: String, val meta: String,
     val who: Who, val st: Long = 0, val tags: List<String> = emptyList(), val desc: String = "",
     @Volatile internal var rawg: JsonObject? = null,
+    /** Discover's own ([Discover]): how strongly it fits you, and the games of yours that led to it. */
+    val sc: Double = 0.0, val from: List<String> = emptyList(),
 ) {
     enum class Who { Nexi, Steam }
 

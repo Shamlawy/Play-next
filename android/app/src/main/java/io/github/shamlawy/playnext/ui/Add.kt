@@ -269,7 +269,7 @@ fun AddPage(ready: Games.State.Ready, wide: Boolean, added: (Game) -> Unit) {
             ) {
                 when (f.step) {
                     1 -> {
-                        // the picked-for-you card (piece 4) goes here, above the search bar
+                        PickedForYou(lib)
                         Label("Search the games database")
                         SearchBar(f.q, { f.q = it }, search)
                         if (f.qMsg.isNotEmpty()) Note(f.qMsg)

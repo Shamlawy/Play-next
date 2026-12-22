@@ -1,15 +1,22 @@
 package io.github.shamlawy.playnext.data
 
 import io.github.shamlawy.playnext.Store
+import io.github.shamlawy.playnext.crash.swapIn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.io.File
 
 /**
  * What this phone keeps before switch day besides Customise (the owner, Dec 16, android/parity/4-map/3-critic.md §4
- * Q1 b): your "not for me" list here; the picked-for-you picks and the weekly check's pictures join it with their
- * pieces. In the app's own store, never in your backup; on switch day it joins your games.
+ * Q1 b): your "not for me" list, the picked-for-you picks ([Discover]) and the similar games already looked up
+ * ([Similar]); the weekly check's pictures join it with their piece. In the app's own store and files, never in your
+ * backup; on switch day it joins your games.
  */
 object Kept {
     private const val NO = "kept:no"
@@ -48,7 +55,36 @@ object Kept {
         rev.value++
     }
 
+    // ---- lists too big for the store: one small file each (filesDir/kept/) ----
+
+    /** Where they are; null (nothing kept) until the app starts it, so a test only keeps files when it asks to. */
+    @Volatile internal var dir: File? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** A kept file as it was last written; null when there's none, or it can't be read. Never on the main thread. */
+    @Synchronized internal fun read(name: String): JsonObject? =
+        dir?.let { d -> runCatching { Json.parseToJsonElement(File(d, "$name.json").readText()) as? JsonObject }.getOrNull() }
+
+    /** Swapped in whole; a phone that can't write it keeps the old one. Never on the main thread. */
+    @Synchronized internal fun write(name: String, o: JsonObject) {
+        val d = dir ?: return
+        val tmp = File(d, "$name.new")
+        runCatching {
+            d.mkdirs()
+            tmp.writeText(o.toString())
+            swapIn(tmp, File(d, "$name.json"))
+        }.onFailure { tmp.delete() }
+    }
+
+    /** What [Similar] found, kept in the background; [now] is read as it's written, so two answers at once both count. */
+    internal fun answers(now: () -> JsonObject) {
+        if (dir != null) scope.launch { write(SIMILAR, now()) }
+    }
+
+    internal const val SIMILAR = "similar"
+
     internal fun forget() {
+        dir = null
         mem = null
         if (Store.ready()) Store.prefs.edit().remove(NO).apply()
     }
